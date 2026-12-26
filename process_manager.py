@@ -1,9 +1,109 @@
 import psutil
 import os
+import ctypes
+from ctypes import wintypes
 from logger import get_logger
 
 # Получаем logger для модуля
 logger = get_logger("ProcessManager")
+
+BROWSER_PROCESS_NAMES = {
+    "brave.exe",
+    "chrome.exe",
+    "firefox.exe",
+    "msedge.exe",
+    "opera.exe",
+    "vivaldi.exe",
+}
+
+
+def _get_foreground_window_info():
+    if os.name != "nt":
+        return None
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.GetWindowTextW.argtypes = (
+        wintypes.HWND,
+        wintypes.LPWSTR,
+        ctypes.c_int,
+    )
+    user32.GetWindowThreadProcessId.argtypes = (
+        wintypes.HWND,
+        ctypes.POINTER(wintypes.DWORD),
+    )
+
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd:
+        return None
+
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    try:
+        process_name = psutil.Process(pid.value).name()
+    except (psutil.NoSuchProcess, psutil.AccessDenied):
+        return None
+
+    title = ctypes.create_unicode_buffer(1024)
+    user32.GetWindowTextW(hwnd, title, len(title))
+    return {
+        "process_name": process_name,
+        "title": title.value,
+        "pid": pid.value,
+        "window_handle": int(hwnd),
+    }
+
+
+def get_active_process():
+    """Возвращает имя процесса и PID окна, находящегося в фокусе."""
+    window = _get_foreground_window_info()
+    if not window:
+        return None
+
+    return {
+        "process_name": window["process_name"],
+        "pid": window["pid"],
+    }
+
+
+def get_active_browser_tab():
+    """Возвращает активную вкладку поддерживаемого браузера Windows."""
+    window = _get_foreground_window_info()
+    if (
+        not window
+        or window["process_name"].lower() not in BROWSER_PROCESS_NAMES
+        or not window["title"]
+    ):
+        return None
+    return window
+
+
+def close_active_browser_tab(
+    expected_title,
+    expected_process_name,
+    expected_pid,
+    expected_window_handle,
+):
+    """Закрывает вкладку только если ожидаемое окно браузера всё ещё активно."""
+    active_tab = get_active_browser_tab()
+    if (
+        not active_tab
+        or active_tab["title"] != expected_title
+        or active_tab["process_name"].lower() != str(expected_process_name).lower()
+        or active_tab["pid"] != expected_pid
+        or active_tab["window_handle"] != expected_window_handle
+    ):
+        raise RuntimeError("Активная вкладка браузера изменилась")
+
+    from pynput.keyboard import Controller, Key
+
+    keyboard = Controller()
+    try:
+        keyboard.press(Key.ctrl)
+        keyboard.press("w")
+        keyboard.release("w")
+    finally:
+        keyboard.release(Key.ctrl)
 
 
 def kill_processes(process_names, notification_callback=None):

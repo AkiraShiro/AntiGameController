@@ -19,6 +19,7 @@ import platform  # Добавляем для проверки ОС
 import hashlib   # Добавляем для создания короткого хеша из ID
 import config_storage
 from logger import get_logger
+from process_manager import get_active_browser_tab, get_active_process
 
 logger = get_logger("Agent")
 
@@ -453,11 +454,7 @@ class NetworkAgent:
                     old_id, duplicate.get("_source_ip"), self.agent_id,
                 )
 
-            if not self.config.get("host_mode", False) and self.role == "host":
-                self._stop_local_server()
-                self.role = "idle"
-                self.host_url = None
-
+            # host_mode задает приоритет на выборах, но не запрещает быть HOST в одиночку.
             live_hosts = [
                 p for p in peers
                 if p.get("is_host")
@@ -721,6 +718,8 @@ class NetworkAgent:
             "is_monitoring": getattr(self.main, "is_monitoring", False),
             "auto_start": self.config.get("auto_start", True),
             "client_version": "1.0.0",
+            "active_process": get_active_process(),
+            "active_browser_tab": get_active_browser_tab(),
         })
 
     def _sync_configs(self, configs):

@@ -4,9 +4,6 @@ html = '''<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Anti-Game Controller — Админка</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
   --bg-base: #07070a;
@@ -30,6 +27,17 @@ html = '''<!doctype html>
   --radius-lg: 16px;
   --radius-md: 10px;
   --radius-sm: 6px;
+}
+for (const button of tr.querySelectorAll("[data-command]")) {
+  button.addEventListener("click", () => cmd(a.agent_id, button.dataset.command));
+}
+const renameButton = tr.querySelector("[data-rename-agent]");
+if (renameButton) {
+  renameButton.addEventListener("click", () => renameAgent(a.agent_id));
+}
+const configSelect = tr.querySelector(".agent-config-select");
+if (configSelect) {
+  configSelect.addEventListener("change", () => assignConfig(a.agent_id, configSelect.value));
 }
 
 * {
@@ -397,6 +405,12 @@ th, td {
   font-size: 14px;
 }
 
+.browser-tab {
+  min-width: 180px;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+
 th {
   background: var(--bg-surface);
   color: var(--text-muted);
@@ -575,25 +589,603 @@ tr.offline .status-pill::before {
     padding: 10px 6px;
   }
 }
+
+:root {
+  --bg-base: #0b1220;
+  --bg-surface: #111b2b;
+  --bg-card: #111b2b;
+  --bg-input: #0b1422;
+  --neon-pink: #43d9aa;
+  --neon-pink-glow: rgba(67, 217, 170, 0.2);
+  --neon-pink-dim: rgba(67, 217, 170, 0.1);
+  --neon-cyan: #7cc9ff;
+  --neon-green: #43d9aa;
+  --neon-red: #ff7785;
+  --text-main: #e8eef7;
+  --text-muted: #9baac0;
+  --border-color: #26374d;
+  --border-subtle: #243247;
+  --radius-lg: 18px;
+  --radius-md: 12px;
+  --radius-sm: 9px;
+}
+
+body {
+  background: var(--bg-base);
+  color: var(--text-main);
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+
+header {
+  position: sticky;
+  display: flex;
+  padding: 14px max(20px, calc((100vw - 1380px) / 2));
+  background: rgba(11, 18, 32, 0.96);
+  border-bottom: 1px solid var(--border-color);
+  box-shadow: none;
+  backdrop-filter: blur(12px);
+}
+
+header h1 {
+  font-size: 17px;
+  letter-spacing: 0;
+  text-shadow: none;
+}
+
+.header-controls {
+  gap: 8px;
+}
+
+.header-controls button,
+.header-controls .checkbox-label {
+  min-height: 38px;
+}
+
+main.page-shell {
+  max-width: 1420px;
+  padding: 28px 24px 48px;
+}
+
+.dashboard-intro,
+.section-heading,
+.config-select-bar,
+.toolbar {
+  display: flex;
+  align-items: center;
+}
+
+.dashboard-intro,
+.section-heading {
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dashboard-intro {
+  margin: 4px 0 22px;
+}
+
+.dashboard-intro h2,
+.section-heading h2 {
+  margin: 0;
+  font-size: clamp(21px, 3vw, 28px);
+  letter-spacing: -0.5px;
+  text-transform: none;
+}
+
+.dashboard-intro p,
+.section-heading p,
+.agent-meta,
+.last-seen {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.section-heading {
+  margin: 28px 0 14px;
+}
+
+.section-heading p {
+  margin-bottom: 0;
+}
+
+section.panel {
+  padding: 0;
+  overflow: visible;
+  background: var(--bg-card);
+  border-color: var(--border-color);
+  box-shadow: none;
+}
+
+section.panel::before {
+  display: none;
+}
+
+.panel-header {
+  min-height: 58px;
+  padding: 14px 18px;
+}
+
+.panel h2 {
+  font-size: 15px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.panel-content {
+  margin: 0 18px 18px;
+  padding-top: 16px;
+}
+
+.config-select-bar {
+  gap: 8px;
+  padding: 10px;
+  background: transparent;
+}
+
+.select-wrapper {
+  min-width: 160px;
+}
+
+input[type="text"],
+textarea,
+.select-wrapper select {
+  border-color: var(--border-color);
+  box-shadow: none;
+}
+
+textarea {
+  min-height: 210px;
+}
+
+button,
+.btn-label {
+  min-height: 38px;
+  padding: 8px 13px;
+  background: var(--neon-pink-dim);
+  border-color: #398f7a;
+  color: #baf4e1;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+button:hover,
+.btn-label:hover {
+  background: #287c68;
+  border-color: #55c9a5;
+  color: #fff;
+  box-shadow: none;
+  transform: none;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--neon-cyan);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+  transform: none;
+}
+
+button.danger {
+  border-color: #8a4655;
+  background: rgba(255, 119, 133, 0.1);
+  color: #ffadb5;
+}
+
+button.danger:hover {
+  background: #9e4c5b;
+  border-color: #c96b78;
+}
+
+button.muted {
+  border-color: var(--border-color);
+  background: #18263a;
+  color: var(--text-main);
+}
+
+.checkbox-label {
+  border-color: var(--border-color);
+  background: #152238;
+}
+
+.header-stat {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.header-stat strong {
+  color: var(--text-main);
+}
+
+.focus-app {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.focus-app-info {
+  min-width: 0;
+}
+
+.focus-app-info strong,
+.focus-app-info span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.focus-app-info span {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.focus-app button {
+  flex: 0 0 auto;
+}
+
+.browser-tab {
+  margin-top: 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+
+.browser-tab-label {
+  margin-bottom: 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+#toast {
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border-color: var(--border-color);
+  background: #19263a;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+@media (max-width: 760px) {
+  header {
+    position: static;
+    align-items: flex-start;
+    padding: 14px 16px;
+  }
+
+  .header-controls {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  main.page-shell {
+    padding: 18px 14px 32px;
+  }
+
+  .dashboard-intro,
+  .section-heading {
+    align-items: flex-start;
+  }
+
+  .header-controls button {
+    flex: 1 1 auto;
+  }
+
+  .config-select-bar {
+    align-items: stretch;
+  }
+
+  .config-select-bar > button {
+    flex: 1 1 40%;
+  }
+
+  .field-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .toolbar > button,
+  .toolbar > .btn-label {
+    flex: 1 1 44%;
+  }
+
+}
+
+@media (max-width: 480px) {
+  header {
+    gap: 10px;
+  }
+
+  header h1 {
+    font-size: 16px;
+  }
+
+  .header-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .header-controls .checkbox-label,
+  .header-controls .header-stat,
+  .header-controls button {
+    width: 100%;
+    justify-content: center;
+    font-size: 12px;
+  }
+
+  .dashboard-intro {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .dashboard-intro > button {
+    align-self: flex-start;
+  }
+
+  .section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  section.panel {
+    border-radius: var(--radius-md);
+  }
+
+  .panel-header {
+    padding: 12px;
+  }
+
+  .panel-content {
+    margin: 0 10px 12px;
+  }
+
+  .focus-app {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .focus-app button {
+    width: 100%;
+  }
+}
+
+.brand-subtitle {
+  margin-left: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.table-container {
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+#agentsTable,
+#agentsTable tbody {
+  display: block;
+  width: 100%;
+}
+
+#agentsTable thead {
+  display: none;
+}
+
+#agentsTable tbody {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 390px), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+#agentsTable tbody tr {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  margin: 0;
+  padding: 15px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+}
+
+#agentsTable tbody tr:hover td {
+  background: transparent;
+}
+
+#agentsTable tbody td {
+  display: block;
+  min-width: 0;
+  padding: 7px 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+
+#agentsTable tbody td::before {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-muted);
+  font-size: 10px;
+  letter-spacing: 0.5px;
+}
+
+#agentsTable td[data-label="Статус"],
+#agentsTable td[data-label="Защита"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 0;
+}
+
+#agentsTable td[data-label="Статус"]::before,
+#agentsTable td[data-label="Защита"]::before {
+  display: none;
+}
+
+#agentsTable td[data-label="Имя ПК"] b {
+  display: block;
+  font-size: 17px;
+}
+
+#agentsTable td[data-label="Имя ПК"] input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 10px !important;
+}
+
+#agentsTable td[data-label="Имя ПК"] button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  white-space: nowrap;
+}
+
+#agentsTable td[data-label="Agent ID"],
+#agentsTable td[data-label="Контакт"] {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+#agentsTable td[data-label="Конфиг"] .select-wrapper {
+  min-width: 0 !important;
+}
+
+#agentsTable .focus-app {
+  flex-wrap: wrap;
+}
+
+#agentsTable .focus-app-info {
+  min-width: 160px;
+  flex: 1 1 160px;
+}
+
+#agentsTable .focus-app button,
+#agentsTable .browser-tab button {
+  min-height: 34px;
+  padding: 7px 10px;
+}
+
+#agentsTable .browser-tab {
+  min-width: 0;
+}
+
+#agentsTable .browser-tab-label {
+  margin: 2px 0 5px;
+}
+
+#agentsTable td.actions-cell {
+  padding-top: 11px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+#agentsTable td.actions-cell::before {
+  margin-bottom: 8px;
+}
+
+#agentsTable .table-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+#agentsTable .table-actions button {
+  min-width: 0;
+  min-height: 40px;
+  padding: 7px;
+}
+
+#agentsTable .table-actions button:last-child {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 760px) {
+  header {
+    flex-direction: column;
+  }
+
+  #agentsTable tbody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  header h1 {
+    align-items: baseline;
+    flex-wrap: wrap;
+  }
+
+  .brand-subtitle {
+    margin-left: 0;
+  }
+
+  #agentsTable tbody tr {
+    padding: 12px;
+    border-radius: var(--radius-md);
+  }
+
+  #agentsTable tbody td[data-label="Имя ПК"] > div {
+    display: flex !important;
+    flex-wrap: wrap;
+  }
+
+  #agentsTable td[data-label="Имя ПК"] input {
+    flex: 1 1 170px;
+  }
+
+  #agentsTable .focus-app {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  #agentsTable .focus-app button,
+  #agentsTable .browser-tab button {
+    width: 100%;
+  }
+}
 </style>
 </head>
 <body>
 
 <header>
-  <h1>🛡️ Anti-Game Controller</h1>
+  <h1>🛡️ Anti-Game Controller <span class="brand-subtitle">Сетевая панель</span></h1>
   <div class="header-controls">
     <label class="checkbox-label">
       <input type="checkbox" id="onlyOnlineCheck" onchange="toggleOnlyOnline(this.checked)">
-      Только Online
+      Только в сети
     </label>
-    <span class="badge">Агентов: <span id="agentCount" style="color:#fff; margin-left:4px;">0</span></span>
-    <span class="badge">Конфигов: <span id="configCount" style="color:#fff; margin-left:4px;">0</span></span>
-    <button type="button" class="danger" onclick="cleanupOfflineAgents()">🧹 Очистить offline</button>
-    <button type="button" class="muted" onclick="location.reload()">⟳ Обновить</button>
+    <span class="header-stat">ПК <strong id="agentCount">0</strong></span>
+    <span class="header-stat">Конфиги <strong id="configCount">0</strong></span>
+    <button type="button" class="muted" onclick="loadAgents()">↻ Обновить</button>
+    <button type="button" class="danger" onclick="cleanupOfflineAgents()">Очистить offline</button>
   </div>
 </header>
 
-<main>
+<main class="page-shell">
+  <section class="dashboard-intro">
+    <div>
+      <h2>Устройства</h2>
+      <p>Состояние компьютеров, приложение в фокусе и быстрые действия.</p>
+    </div>
+  </section>
+
   <!-- Collapsible Section -->
   <section class="panel" id="configPanel">
     <div class="panel-header" onclick="toggleConfigPanel()">
@@ -651,23 +1243,33 @@ tr.offline .status-pill::before {
     </div>
   </section>
 
-  <div class="table-container">
-    <table id="agentsTable">
-      <thead>
-        <tr>
-          <th>Статус</th>
-          <th>Имя ПК</th>
-          <th>Agent ID</th>
-          <th>IP</th>
-          <th>Защита</th>
-          <th>Конфиг</th>
-          <th>Последний контакт</th>
-          <th>Действия</th>
-        </tr>
-      </thead>
-      <tbody></tbody>
-    </table>
-  </div>
+  <section class="agent-section" aria-labelledby="agentsHeading">
+    <div class="section-heading">
+      <div>
+        <h2 id="agentsHeading">Компьютеры</h2>
+        <p>Последний контакт и команды обновляются автоматически.</p>
+      </div>
+      <span class="header-stat">В сети <strong id="onlineCount">0</strong></span>
+    </div>
+    <div class="table-container">
+      <table id="agentsTable">
+        <thead>
+          <tr>
+            <th>Статус</th>
+            <th>Имя ПК</th>
+            <th>Agent ID</th>
+            <th>IP</th>
+            <th>Защита</th>
+            <th>Конфиг</th>
+            <th>Сейчас в фокусе</th>
+            <th>Последний контакт</th>
+            <th>Действия</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
 </main>
 
 <div id="toast"></div>
@@ -676,6 +1278,8 @@ tr.offline .status-pill::before {
 let selectedConfigId = "";
 let cachedConfigs = [];
 let configEditorDirty = false;
+let agentsRequestInFlight = false;
+let lastAgentsRenderKey = "";
 
 // Cookie Helpers
 function setCookie(name, value, days = 365) {
@@ -964,23 +1568,38 @@ async function exportAllConfigs() {
 }
 
 async function loadAgents() {
-  // Не пересоздаём DOM, пока пользователь редактирует поле или выпадающий список.
   const active = document.activeElement;
-  if (active && (active.matches("input, textarea, select") || active.isContentEditable)) {
+  if (
+    active
+    && active.closest("#agentsTable")
+    && (active.matches("input, textarea, select") || active.isContentEditable)
+  ) {
     return;
   }
+  if (agentsRequestInFlight) return;
+  agentsRequestInFlight = true;
 
   try {
     const r = await fetch("/api/agents");
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const data = await r.json();
     const tb = document.querySelector("#agentsTable tbody");
+    const onlyOnline = document.getElementById("onlyOnlineCheck") ? document.getElementById("onlyOnlineCheck").checked : false;
+    const agents = data.agents || [];
+    const now = Date.now() / 1000;
+    const renderKey = JSON.stringify([
+      agents,
+      data.configs || [],
+      onlyOnline,
+      agents.map(a => Boolean(a.last_seen && now - a.last_seen < 90)),
+    ]);
+    if (renderKey === lastAgentsRenderKey) return;
+    lastAgentsRenderKey = renderKey;
     tb.innerHTML = "";
 
-    const onlyOnline = document.getElementById("onlyOnlineCheck") ? document.getElementById("onlyOnlineCheck").checked : false;
-
-    const sortedAgents = (data.agents || []).sort((a, b) => {
-      const aOnline = a.last_seen && (Date.now() / 1000 - a.last_seen < 90);
-      const bOnline = b.last_seen && (Date.now() / 1000 - b.last_seen < 90);
+    const sortedAgents = agents.sort((a, b) => {
+      const aOnline = a.last_seen && (now - a.last_seen < 90);
+      const bOnline = b.last_seen && (now - b.last_seen < 90);
       return bOnline - aOnline;
     });
 
@@ -999,43 +1618,124 @@ async function loadAgents() {
       const lastSeen = a.last_seen ? new Date(a.last_seen * 1000).toLocaleTimeString() : "Нет данных";
       
       const cfgOpts = (data.configs || [])
-        .map(c => `<option value="${c.id}" ${c.id===a.config_id?"selected":""}>${c.name}</option>`)
+        .map(c => `<option value="${escapeAttr(c.id)}" ${c.id===a.config_id?"selected":""}>${escapeAttr(c.name || "Без названия")}</option>`)
         .join("");
         
       tr.innerHTML = `
-        <td data-label="Статус"><span class="status-pill">${isOnline ? "online" : "offline"}</span></td>
+        <td data-label="Статус"><span class="status-pill">${isOnline ? "В сети" : "Не в сети"}</span></td>
         <td data-label="Имя ПК">
           <b>${escapeAttr(a.agent_name || "Без имени")}</b>
           <div style="display:flex; gap:4px; margin-top:6px;">
-            <input id="agentName_${a.agent_id}" type="text" value="${escapeAttr(a.agent_name || "")}" placeholder="Новое имя" style="padding:4px 8px; font-size:12px;">
-            <button type="button" class="muted" style="padding:4px 8px;" onclick="renameAgent('${a.agent_id}')">✓</button>
+            <input id="agentName_${escapeAttr(a.agent_id)}" type="text" value="${escapeAttr(a.agent_name || "")}" placeholder="Новое имя" style="padding:4px 8px; font-size:12px;">
+            <button type="button" class="muted" style="padding:4px 8px;" data-rename-agent>Сохранить</button>
           </div>
         </td>
-        <td data-label="Agent ID"><code style="color:var(--neon-pink); font-family:'JetBrains Mono', monospace;">${a.agent_id}</code></td>
-        <td data-label="IP">${a.ip || "-"}</td>
+          <td data-label="Agent ID"><code>${escapeAttr(a.agent_id)}</code></td>
+          <td data-label="IP">${escapeAttr(a.ip || "-")}</td>
         <td data-label="Защита">${a.is_monitoring ? '<span class="badge active">ВКЛ</span>' : '<span class="badge">ВЫКЛ</span>'}</td>
         <td data-label="Конфиг">
           <div class="select-wrapper" style="min-width:140px;">
-            <select onchange="assignConfig('${a.agent_id}', this.value)" style="padding:6px 10px; font-size:12px;">
+            <select class="agent-config-select" style="padding:6px 10px; font-size:12px;">
               <option value="">По умолчанию</option>${cfgOpts}
             </select>
           </div>
         </td>
+        <td data-label="Сейчас в фокусе">
+          ${a.active_process && a.active_process.process_name
+            ? `<div class="focus-app">
+                <div class="focus-app-info">
+                  <strong>${escapeAttr(a.active_process.process_name)}</strong>
+                  <span>PID ${escapeAttr(a.active_process.pid)}</span>
+                </div>
+                <button type="button" class="muted" data-block-process="${escapeAttr(a.active_process.process_name)}">В список запрета</button>
+              </div>`
+            : '<span class="agent-meta">Нет данных о приложении в фокусе</span>'}
+          ${a.active_browser_tab && a.active_browser_tab.title
+            ? `<div class="browser-tab">
+                <div class="browser-tab-label">Активная вкладка</div>
+                <div>${escapeAttr(a.active_browser_tab.title)}</div>
+                <button type="button" class="danger"
+                  data-close-tab-title="${escapeAttr(a.active_browser_tab.title)}"
+                  data-close-tab-process="${escapeAttr(a.active_browser_tab.process_name || "")}"
+                  data-close-tab-pid="${escapeAttr(a.active_browser_tab.pid)}"
+                  data-close-tab-window="${escapeAttr(a.active_browser_tab.window_handle)}">Закрыть вкладку</button>
+              </div>`
+            : ""}
+        </td>
         <td data-label="Контакт">${lastSeen}</td>
         <td data-label="Управление" class="actions-cell">
           <div class="table-actions">
-            <button onclick="cmd('${a.agent_id}','start_protection')">▶ Включить</button>
-            <button class="danger" onclick="cmd('${a.agent_id}','stop_protection')">■ Выключить</button>
-            <button class="danger" onclick="cmd('${a.agent_id}','lockscreen_on')">🔒 Блок</button>
-            <button class="danger" onclick="cmd('${a.agent_id}','lockscreen_off')">🔓 Разблок</button>
-            <button class="danger" onclick="cmd('${a.agent_id}','shutdown_pc')">⏻ Выкл ПК</button>
+            <button data-command="start_protection">▶ Включить</button>
+            <button class="danger" data-command="stop_protection">■ Выключить</button>
+            <button class="muted" data-command="lockscreen_on">🔒 Блок экрана</button>
+            <button class="muted" data-command="lockscreen_off">🔓 Разблокировать</button>
+            <button class="danger" data-command="shutdown_pc">⏻ Выключить ПК</button>
           </div>
         </td>`;
       tb.appendChild(tr);
+      for (const button of tr.querySelectorAll("[data-block-process]")) {
+        button.addEventListener("click", () => {
+          blockProcess(a.agent_id, button.dataset.blockProcess);
+        });
+      }
+      const closeTabButton = tr.querySelector("[data-close-tab-title]");
+      if (closeTabButton) {
+        closeTabButton.addEventListener("click", () => {
+          closeBrowserTab(
+            a.agent_id,
+            closeTabButton.dataset.closeTabTitle,
+            closeTabButton.dataset.closeTabProcess,
+            Number(closeTabButton.dataset.closeTabPid),
+            Number(closeTabButton.dataset.closeTabWindow),
+          );
+        });
+      }
     }
     document.getElementById("agentCount").textContent = renderedCount;
+    document.getElementById("onlineCount").textContent = sortedAgents.filter(
+      a => a.last_seen && now - a.last_seen < 90
+    ).length;
   } catch (e) {
     console.error(e);
+  } finally {
+    agentsRequestInFlight = false;
+  }
+}
+
+async function blockProcess(agentId, processName) {
+  try {
+    const r = await fetch(`/api/agents/${agentId}/command`, {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({command:"block_process", process_name:processName})
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    toast(`Блокировка отправлена: ${processName}`);
+    setTimeout(loadAgents, 1500);
+  } catch (e) {
+    console.error(e);
+    toast("Не удалось отправить команду блокировки");
+  }
+}
+
+async function closeBrowserTab(agentId, title, processName, pid, windowHandle) {
+  try {
+    const r = await fetch(`/api/agents/${agentId}/command`, {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({
+        command:"close_browser_tab",
+        title,
+        process_name:processName,
+        pid,
+        window_handle:windowHandle
+      })
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    toast("Команда закрытия вкладки отправлена");
+  } catch (e) {
+    console.error(e);
+    toast("Не удалось отправить команду закрытия вкладки");
   }
 }
 
@@ -1102,7 +1802,7 @@ document.getElementById("configName").addEventListener("input", markConfigEditor
 document.getElementById("agentName").addEventListener("input", markConfigEditorDirty);
 document.getElementById("configBody").addEventListener("input", markConfigEditorDirty);
 setInterval(loadConfigs, 15000);
-setInterval(loadAgents, 2000);
+setInterval(loadAgents, 5000);
 </script>
 </body>
 </html>'''

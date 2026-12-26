@@ -37,7 +37,11 @@ from PyQt5.QtGui import QIcon, QTextCursor
 
 from logger import get_logger, get_log_file_path
 from config_manager import ConfigManager
-from process_manager import kill_processes, get_running_processes
+from process_manager import (
+    close_active_browser_tab,
+    get_running_processes,
+    kill_processes,
+)
 from hosts_manager import block_websites, unblock_websites, is_admin
 from autostart_manager import TaskSchedulerManager, AutostartManager
 from styles import DARK_THEME, LIGHT_THEME
@@ -1444,6 +1448,29 @@ class MainWindow(QMainWindow):
                         self.agent_id_edit.setText(new_name)
                     self.config_manager.save(self.config)
                     logger.info(f"[server] имя компьютера изменено: {new_name}")
+            elif cmd == "block_process":
+                payload = command.get("payload") or {}
+                QTimer.singleShot(
+                    0,
+                    partial(
+                        self._block_process_from_server,
+                        payload.get("process_name"),
+                    ),
+                )
+                logger.info("[server] команда block_process отправлена в главный поток")
+            elif cmd == "close_browser_tab":
+                payload = command.get("payload") or {}
+                QTimer.singleShot(
+                    0,
+                    partial(
+                        self._close_browser_tab_from_server,
+                        payload.get("title"),
+                        payload.get("process_name"),
+                        payload.get("pid"),
+                        payload.get("window_handle"),
+                    ),
+                )
+                logger.info("[server] команда close_browser_tab отправлена в главный поток")
             elif cmd == "shutdown_pc":
                 logger.info("[server] команда: shutdown_pc")
                 self._shutdown_computer()
@@ -1461,6 +1488,67 @@ class MainWindow(QMainWindow):
                     )
         except Exception:
             logger.exception("Ошибка обработки команды сервера")
+
+    def _block_process_from_server(self, process_name):
+        if not isinstance(process_name, str):
+            logger.warning("[server] получено некорректное имя процесса для блокировки")
+            return
+
+        process_name = process_name.strip()
+        if (
+            not process_name
+            or os.path.basename(process_name) != process_name
+            or not process_name.lower().endswith(".exe")
+        ):
+            logger.warning("[server] получено некорректное имя процесса: %r", process_name)
+            return
+        if process_name.lower() == os.path.basename(sys.executable).lower():
+            logger.warning("[server] запрещена блокировка самого AntiGameController")
+            return
+
+        process_names = [
+            self.process_list.item(i).text()
+            for i in range(self.process_list.count())
+        ]
+        if any(name.lower() == process_name.lower() for name in process_names):
+            logger.info("[server] процесс уже находится в списке запрета: %s", process_name)
+            return
+
+        process_names.append(process_name)
+        old_blocked_processes = self.config.get("blocked_processes", [])
+        self.config["blocked_processes"] = process_names
+        if not self.config_manager.save(self.config):
+            self.config["blocked_processes"] = old_blocked_processes
+            logger.error("[server] не удалось сохранить список запрещенных процессов")
+            return
+
+        self.process_list.addItem(process_name)
+        threading.Thread(
+            target=kill_processes,
+            args=([process_name],),
+            kwargs={"notification_callback": self.show_notification},
+            daemon=True,
+        ).start()
+        logger.info("[server] процесс добавлен в список запрета: %s", process_name)
+
+    def _close_browser_tab_from_server(
+        self, title, process_name, pid, window_handle
+    ):
+        if (
+            not isinstance(title, str)
+            or not isinstance(process_name, str)
+            or not isinstance(pid, int)
+            or not isinstance(window_handle, int)
+        ):
+            logger.warning("[server] получены некорректные данные вкладки браузера")
+            return
+        try:
+            close_active_browser_tab(
+                title, process_name, pid, window_handle
+            )
+            logger.info("[server] закрыта вкладка браузера: %s", title)
+        except Exception:
+            logger.exception("[server] не удалось закрыть вкладку браузера")
 
     # ------------- Защита (мониторинг) -------------
 

@@ -54,7 +54,9 @@ class Store:
                         auto_start INTEGER,
                         config_id TEXT,
                         client_version TEXT,
-                        last_seen REAL
+                        last_seen REAL,
+                        active_browser_tab TEXT,
+                        active_process TEXT
                     );
                     CREATE TABLE IF NOT EXISTS commands (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -77,6 +79,15 @@ class Store:
                         created_at REAL
                     );
                 """)
+                agent_columns = {
+                    row[1] for row in conn.execute("PRAGMA table_info(agents)")
+                }
+                if "active_browser_tab" not in agent_columns:
+                    conn.execute(
+                        "ALTER TABLE agents ADD COLUMN active_browser_tab TEXT"
+                    )
+                if "active_process" not in agent_columns:
+                    conn.execute("ALTER TABLE agents ADD COLUMN active_process TEXT")
                 conn.commit()
             finally:
                 conn.close()
@@ -124,8 +135,9 @@ class Store:
                 conn.execute(
                     """INSERT INTO agents
                        (agent_id, agent_name, hostname, ip, is_monitoring,
-                        auto_start, client_version, last_seen)
-                       VALUES (?,?,?,?,?,?,?,?)
+                        auto_start, client_version, last_seen, active_browser_tab,
+                        active_process)
+                       VALUES (?,?,?,?,?,?,?,?,?,?)
                        ON CONFLICT(agent_id) DO UPDATE SET
                          agent_name=excluded.agent_name,
                          hostname=excluded.hostname,
@@ -133,7 +145,9 @@ class Store:
                          is_monitoring=excluded.is_monitoring,
                          auto_start=excluded.auto_start,
                          client_version=excluded.client_version,
-                         last_seen=excluded.last_seen
+                         last_seen=excluded.last_seen,
+                         active_browser_tab=excluded.active_browser_tab,
+                         active_process=excluded.active_process
                     """,
                     (
                         a["agent_id"], a.get("agent_name", ""),
@@ -142,6 +156,12 @@ class Store:
                         int(bool(a.get("auto_start"))),
                         a.get("client_version", ""),
                         time.time(),
+                        json.dumps(a.get("active_browser_tab"), ensure_ascii=False)
+                        if isinstance(a.get("active_browser_tab"), dict)
+                        else None,
+                        json.dumps(a.get("active_process"), ensure_ascii=False)
+                        if isinstance(a.get("active_process"), dict)
+                        else None,
                     ),
                 )
                 if merge_config_id:
@@ -160,7 +180,8 @@ class Store:
                 cur = conn.execute(
                     """SELECT agent_id, agent_name, hostname, ip,
                               is_monitoring, auto_start, config_id,
-                              client_version, last_seen
+                              client_version, last_seen, active_browser_tab,
+                              active_process
                        FROM agents
                        ORDER BY
                          CASE WHEN agent_name IS NULL OR agent_name=''
@@ -169,7 +190,37 @@ class Store:
                          agent_id ASC"""
                 )
                 cols = [d[0] for d in cur.description]
-                return [dict(zip(cols, r)) for r in cur.fetchall()]
+                agents = [dict(zip(cols, r)) for r in cur.fetchall()]
+                for agent in agents:
+                    try:
+                        active_tab = json.loads(
+                            agent.pop("active_browser_tab") or "null"
+                        )
+                        agent["active_browser_tab"] = (
+                            active_tab if isinstance(active_tab, dict) else None
+                        )
+                    except (TypeError, ValueError):
+                        logger.warning(
+                            "Некорректные данные вкладки агента %s",
+                            agent["agent_id"],
+                        )
+                        agent["active_browser_tab"] = None
+                    try:
+                        active_process = json.loads(
+                            agent.pop("active_process") or "null"
+                        )
+                        agent["active_process"] = (
+                            active_process
+                            if isinstance(active_process, dict)
+                            else None
+                        )
+                    except (TypeError, ValueError):
+                        logger.warning(
+                            "Некорректные данные активного процесса агента %s",
+                            agent["agent_id"],
+                        )
+                        agent["active_process"] = None
+                return agents
             finally:
                 conn.close()
 
