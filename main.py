@@ -22,6 +22,7 @@ import time
 import hashlib
 import subprocess
 import msvcrt
+import urllib.error
 from version import CURRENT_VERSION
 
 from PyQt5.QtWidgets import (
@@ -30,10 +31,10 @@ from PyQt5.QtWidgets import (
     QSpinBox, QCheckBox, QGroupBox, QMessageBox, QDialog,
     QDialogButtonBox, QSystemTrayIcon, QMenu, QAction,
     QTextEdit, QStatusBar, QFormLayout, QComboBox,
-    QScrollArea, QInputDialog, QFileDialog
+    QScrollArea, QInputDialog, QFileDialog, QAbstractItemView
 )
-from PyQt5.QtCore import Qt, QTimer, QEvent
-from PyQt5.QtGui import QIcon, QTextCursor
+from PyQt5.QtCore import Qt, QTimer, QEvent, pyqtSignal
+from PyQt5.QtGui import QIcon, QPixmap, QTextCursor
 
 from logger import get_logger, get_log_file_path
 from config_manager import ConfigManager
@@ -47,6 +48,12 @@ from autostart_manager import TaskSchedulerManager, AutostartManager
 from styles import DARK_THEME, LIGHT_THEME
 from network_agent import NetworkAgent
 from auto_updater import AutoUpdater
+from lockscreen_content import (
+    DEFAULT_LOCKSCREEN_TEXT,
+    download_lockscreen_image,
+    validate_image_url,
+    validate_lockscreen_text,
+)
 import winreg
 import shutil
 import watchdog
@@ -251,10 +258,12 @@ class ChangeProfileDialog(QDialog):
 
 class LockScreen(QWidget):
 
-    def __init__(self):
+    def __init__(self, text=DEFAULT_LOCKSCREEN_TEXT, image_path=""):
         super().__init__()
         self.pressed_keys = set()
         self.allow_exit = False  # Флаг разрешения на закрытие
+        self.content_text = text
+        self.image_path = image_path
 
         # pynput can fail in a Task Scheduler desktop-less session.
         self.keyboard_controller = None
@@ -277,30 +286,64 @@ class LockScreen(QWidget):
         self.esc_timer.start()
 
     def init_ui(self):
-        # Комплекс флагов:
         flags = (
             Qt.WindowStaysOnTopHint
             | Qt.FramelessWindowHint
             | Qt.Tool
-            | Qt.WindowType_Mask
         )
         self.setWindowFlags(flags)
-
-        self.showFullScreen()
-        self.activateWindow()
+        self.setFocusPolicy(Qt.StrongFocus)
 
         # Визуальный интерфейс
         layout = QVBoxLayout()
-        label = QLabel("Фокус внимания", self)  # G+Space to exit
-        label.setAlignment(Qt.AlignCenter)
-        label.setStyleSheet("font-size: 28px; color: #ffffff; font-weight: bold;")
-        layout.addWidget(label)
+        self.image_label = QLabel(self)
+        self.image_label.setAlignment(Qt.AlignCenter)
+        layout.addWidget(self.image_label, 2)
+
+        self.message_label = QLabel(self)
+        self.message_label.setAlignment(Qt.AlignCenter)
+        self.message_label.setWordWrap(True)
+        self.message_label.setStyleSheet(
+            "font-size: 28px; color: #ffffff; font-weight: bold;"
+        )
+        layout.addWidget(self.message_label, 1)
 
         self.setLayout(layout)
         self.setStyleSheet("background-color: #0d0d0d;")
+        self.update_content(self.content_text, self.image_path)
 
-        # Включаем перехват потери фокуса
         self.installEventFilter(self)
+        self.showFullScreen()
+        self.raise_()
+        self.activateWindow()
+        self.setFocus()
+
+    def update_content(self, text, image_path=""):
+        self.content_text = text or DEFAULT_LOCKSCREEN_TEXT
+        self.image_path = image_path or ""
+        self.message_label.setText(self.content_text)
+
+        pixmap = QPixmap(self.image_path) if self.image_path else QPixmap()
+        if pixmap.isNull():
+            self.image_label.clear()
+            self.image_label.hide()
+            if self.image_path:
+                logger.warning("Не удалось открыть локальную картинку экрана блокировки")
+            return
+
+        screen = QApplication.primaryScreen()
+        screen_size = screen.availableGeometry().size() if screen else None
+        max_width = min(screen_size.width(), 1600) if screen_size else 1280
+        max_height = min(screen_size.height() // 2, 900) if screen_size else 640
+        self.image_label.setPixmap(
+            pixmap.scaled(
+                max_width,
+                max_height,
+                Qt.KeepAspectRatio,
+                Qt.SmoothTransformation,
+            )
+        )
+        self.image_label.show()
 
     # Функция отправки нажатия Esc
     def press_esc_key(self):
@@ -357,12 +400,20 @@ class LockScreen(QWidget):
 # ----------------- Главное окно -----------------
 
 class MainWindow(QMainWindow):
+    server_command_received = pyqtSignal(object)
+    lockscreen_content_ready = pyqtSignal(object)
+
     def __init__(self):
         super().__init__()
+        self.server_command_received.connect(self._execute_server_command)
+        self.lockscreen_content_ready.connect(
+            self._finish_lockscreen_content_update
+        )
         self._exit_requested = False
         self.config_manager = ConfigManager()
         self.config = self.config_manager.load()
         self.lockscreen = None
+        self._lockscreen_content_generation = 0
         self.task_scheduler = TaskSchedulerManager()
         self.autostart = AutostartManager()
 
@@ -376,7 +427,8 @@ class MainWindow(QMainWindow):
         self.setAcceptDrops(True)
 
         self.setWindowTitle("Anti-Game Controller")
-        self.setMinimumSize(940, 700)
+        self.setMinimumSize(800, 600)
+        self.resize(1120, 780)
 
         self.init_ui()
         self.apply_theme()
@@ -453,15 +505,21 @@ class MainWindow(QMainWindow):
         self.profile_label = QLabel(
             f"Профиль: {self.config.get('profile_name', 'default')}"
         )
-        self.profile_label.setStyleSheet("color: #a6adc8;")
+        self.profile_label.setObjectName("helperLabel")
         header.addStretch()
         header.addWidget(self.profile_label)
         self.status_label = QLabel("Неактивно")
         self.status_label.setObjectName("statusLabel")
+        self.status_label.setAlignment(Qt.AlignCenter)
+        self.status_label.setMinimumWidth(112)
+        self.status_label.setToolTip("Текущий статус защиты")
         header.addWidget(self.status_label)
         main_layout.addLayout(header)
 
         self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.tabs.setMovable(False)
+        self.tabs.setUsesScrollButtons(True)
         main_layout.addWidget(self.tabs)
 
         self.create_processes_tab()
@@ -473,11 +531,13 @@ class MainWindow(QMainWindow):
         control = QHBoxLayout()
         self.start_btn = QPushButton("Запустить защиту")
         self.start_btn.setObjectName("startButton")
+        self.start_btn.setToolTip("Начать проверку запрещённых процессов и сайтов")
         self.start_btn.clicked.connect(self.start_protection)
         control.addWidget(self.start_btn)
 
         self.stop_btn = QPushButton("Остановить защиту")
         self.stop_btn.setObjectName("stopButton")
+        self.stop_btn.setToolTip("Остановить мониторинг (потребуется пароль)")
         self.stop_btn.clicked.connect(self.stop_protection)
         self.stop_btn.setEnabled(False)
         control.addWidget(self.stop_btn)
@@ -485,6 +545,7 @@ class MainWindow(QMainWindow):
         control.addStretch()
 
         self.apply_btn = QPushButton("Применить изменения")
+        self.apply_btn.setToolTip("Сохранить списки и настройки")
         self.apply_btn.clicked.connect(self.apply_changes)
         control.addWidget(self.apply_btn)
         main_layout.addLayout(control)
@@ -492,28 +553,73 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("Готов к работе")
 
     def lockscreen_on(self):
-        self.lockscreen = LockScreen()
+        if self.lockscreen is not None and self.lockscreen.isVisible():
+            self.lockscreen.showFullScreen()
+            self.lockscreen.raise_()
+            self.lockscreen.activateWindow()
+            self.lockscreen.setFocus()
+            return True
+        try:
+            lockscreen = LockScreen(
+                self.config.get("lockscreen_text", DEFAULT_LOCKSCREEN_TEXT),
+                self.config.get("lockscreen_image_path", ""),
+            )
+            if not lockscreen.isVisible():
+                logger.error("Окно блокировки не стало видимым")
+                return False
+            self.lockscreen = lockscreen
+            return True
+        except Exception:
+            logger.exception("Не удалось показать экран блокировки")
+            return False
 
     def lockscreen_off(self):
+        lockscreen = self.lockscreen
+        if lockscreen is None:
+            return True
         try:
-            if self.lockscreen is not None:
-                self.lockscreen.allow_exit = True
-                self.lockscreen.close()
-                self.lockscreen = None
-        except:
-            pass
+            lockscreen.allow_exit = True
+            if not lockscreen.close():
+                lockscreen.allow_exit = False
+                logger.error("Окно блокировки отказалось закрыться")
+                return False
+            self.lockscreen = None
+            return True
+        except Exception:
+            logger.exception("Не удалось закрыть экран блокировки")
+            return False
 
 
 
     def create_processes_tab(self):
         tab = QWidget()
         layout = QVBoxLayout(tab)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(12)
 
         info = QLabel("Список процессов для блокировки (имена .exe):")
         info.setObjectName("titleLabel")
         layout.addWidget(info)
 
+        search_row = QHBoxLayout()
+        self.process_search = QLineEdit()
+        self.process_search.setClearButtonEnabled(True)
+        self.process_search.setPlaceholderText("Найти процесс по имени…")
+        search_row.addWidget(self.process_search)
+        self.process_count = QLabel("0 из 0")
+        self.process_count.setObjectName("helperLabel")
+        self.process_count.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        search_row.addWidget(self.process_count)
+        layout.addLayout(search_row)
+
         self.process_list = QListWidget()
+        self.process_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.process_list.setAlternatingRowColors(True)
+        self.process_search.textChanged.connect(
+            lambda text: self._filter_list(
+                self.process_list, text, self.process_count
+            )
+        )
         layout.addWidget(self.process_list)
 
         add_layout = QHBoxLayout()
@@ -531,24 +637,57 @@ class MainWindow(QMainWindow):
         layout.addLayout(add_layout)
 
         btn_layout = QHBoxLayout()
-        del_btn = QPushButton("Удалить выбранное (под паролем)")
-        del_btn.setObjectName("deleteButton")
-        del_btn.clicked.connect(self.delete_process)
-        btn_layout.addWidget(del_btn)
+        self.process_delete_btn = QPushButton("Удалить выбранное…")
+        self.process_delete_btn.setObjectName("deleteButton")
+        self.process_delete_btn.setToolTip(
+            "Удаление требует пароль администратора"
+        )
+        self.process_delete_btn.setEnabled(False)
+        self.process_delete_btn.clicked.connect(self.delete_process)
+        self.process_list.itemSelectionChanged.connect(
+            lambda: self.process_delete_btn.setEnabled(
+                bool(self.process_list.selectedItems())
+            )
+        )
+        btn_layout.addWidget(self.process_delete_btn)
         btn_layout.addStretch()
         layout.addLayout(btn_layout)
 
         self.tabs.addTab(tab, "Процессы")
+        self.tabs.setTabToolTip(
+            self.tabs.indexOf(tab),
+            "Список запрещённых программ и управление ими",
+        )
 
     def create_websites_tab(self):
         tab = QWidget()
         layout = QVBoxLayout(tab)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(12)
 
         info = QLabel("Список сайтов для блокировки (через hosts):")
         info.setObjectName("titleLabel")
         layout.addWidget(info)
 
+        search_row = QHBoxLayout()
+        self.website_search = QLineEdit()
+        self.website_search.setClearButtonEnabled(True)
+        self.website_search.setPlaceholderText("Найти домен…")
+        search_row.addWidget(self.website_search)
+        self.website_count = QLabel("0 из 0")
+        self.website_count.setObjectName("helperLabel")
+        self.website_count.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        search_row.addWidget(self.website_count)
+        layout.addLayout(search_row)
+
         self.website_list = QListWidget()
+        self.website_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.website_list.setAlternatingRowColors(True)
+        self.website_search.textChanged.connect(
+            lambda text: self._filter_list(
+                self.website_list, text, self.website_count
+            )
+        )
         layout.addWidget(self.website_list)
 
         add_layout = QHBoxLayout()
@@ -564,14 +703,40 @@ class MainWindow(QMainWindow):
         layout.addLayout(add_layout)
 
         btn_layout = QHBoxLayout()
-        del_btn = QPushButton("Удалить выбранное (под паролем)")
-        del_btn.setObjectName("deleteButton")
-        del_btn.clicked.connect(self.delete_website)
-        btn_layout.addWidget(del_btn)
+        self.website_delete_btn = QPushButton("Удалить выбранное…")
+        self.website_delete_btn.setObjectName("deleteButton")
+        self.website_delete_btn.setToolTip(
+            "Удаление требует пароль администратора"
+        )
+        self.website_delete_btn.setEnabled(False)
+        self.website_delete_btn.clicked.connect(self.delete_website)
+        self.website_list.itemSelectionChanged.connect(
+            lambda: self.website_delete_btn.setEnabled(
+                bool(self.website_list.selectedItems())
+            )
+        )
+        btn_layout.addWidget(self.website_delete_btn)
         btn_layout.addStretch()
         layout.addLayout(btn_layout)
 
         self.tabs.addTab(tab, "Сайты")
+        self.tabs.setTabToolTip(
+            self.tabs.indexOf(tab),
+            "Список доменов, блокируемых через hosts",
+        )
+
+    @staticmethod
+    def _filter_list(list_widget, query, count_label):
+        search = query.strip().casefold()
+        list_widget.clearSelection()
+        visible_count = 0
+        total_count = list_widget.count()
+        for index in range(total_count):
+            item = list_widget.item(index)
+            matches = search in item.text().casefold()
+            item.setHidden(not matches)
+            visible_count += matches
+        count_label.setText(f"{visible_count} из {total_count}")
 
     def create_settings_tab(self):
         """Настройки обёрнуты в QScrollArea чтобы элементы не слипались."""
@@ -738,6 +903,10 @@ class MainWindow(QMainWindow):
 
         layout.addStretch()
         self.tabs.addTab(outer, "Настройки")
+        self.tabs.setTabToolTip(
+            self.tabs.indexOf(outer),
+            "Интервалы, уведомления, автозапуск, сеть и оформление",
+        )
 
     def create_logs_tab(self):
         tab = QWidget()
@@ -761,6 +930,7 @@ class MainWindow(QMainWindow):
 
         self.refresh_logs()
         self.tabs.addTab(tab, "Логи")
+        self.tabs.setTabToolTip(self.tabs.indexOf(tab), "Журнал событий приложения")
 
     def create_profiles_tab(self):
         tab = QWidget()
@@ -807,6 +977,10 @@ class MainWindow(QMainWindow):
         layout.addLayout(action_row)
 
         self.tabs.addTab(tab, "Профили")
+        self.tabs.setTabToolTip(
+            self.tabs.indexOf(tab),
+            "Импорт, экспорт и переключение сохранённых настроек",
+        )
 
     # ------------- Drag & drop -------------
 
@@ -892,6 +1066,9 @@ class MainWindow(QMainWindow):
             return
         self.process_list.addItem(name)
         self.process_input.clear()
+        self._filter_list(
+            self.process_list, self.process_search.text(), self.process_count
+        )
         logger.info(f"Добавлен процесс: {name}")
         #применение
         if self.is_monitoring:
@@ -914,6 +1091,9 @@ class MainWindow(QMainWindow):
         for item in self.process_list.selectedItems():
             self.process_list.takeItem(self.process_list.row(item))
             logger.info(f"Удален процесс: {item.text()}")
+        self._filter_list(
+            self.process_list, self.process_search.text(), self.process_count
+        )
         # Сразу применяем
         if self.is_monitoring:
             self.save_lists_from_ui()
@@ -929,6 +1109,9 @@ class MainWindow(QMainWindow):
             return
         self.website_list.addItem(site)
         self.website_input.clear()
+        self._filter_list(
+            self.website_list, self.website_search.text(), self.website_count
+        )
         logger.info(f"Добавлен сайт: {site}")
 
     def delete_website(self):
@@ -948,6 +1131,9 @@ class MainWindow(QMainWindow):
         for item in self.website_list.selectedItems():
             self.website_list.takeItem(self.website_list.row(item))
             logger.info(f"Удален сайт: {item.text()}")
+        self._filter_list(
+            self.website_list, self.website_search.text(), self.website_count
+        )
         if self.is_monitoring:
             self.save_lists_from_ui()
             self.apply_blocking()
@@ -956,9 +1142,11 @@ class MainWindow(QMainWindow):
         self.process_list.clear()
         for p in self.config.get("blocked_processes", []):
             self.process_list.addItem(p)
+        self._filter_list(self.process_list, self.process_search.text(), self.process_count)
         self.website_list.clear()
         for w in self.config.get("blocked_websites", []):
             self.website_list.addItem(w)
+        self._filter_list(self.website_list, self.website_search.text(), self.website_count)
 
     def save_lists_from_ui(self) -> bool:
         processes = [self.process_list.item(i).text() for i in range(self.process_list.count())]
@@ -1364,7 +1552,7 @@ class MainWindow(QMainWindow):
             
             if not new_cfg:
                 logger.warning("[server] получен пустой конфиг или неверная структура")
-                return
+                return False
 
             # --- НОВЫЙ КОД: Защита уникальных данных компьютера ---
             # Эти ключи никогда не должны затираться общим шаблоном конфига
@@ -1392,107 +1580,180 @@ class MainWindow(QMainWindow):
                 if self.is_monitoring:
                     self.apply_blocking()
                 logger.info("[server] конфигурация успешно применена и сохранена")
+                return True
             else:
                 logger.error("[server] не удалось сохранить обновленную конфигурацию")
+                return False
 
         except Exception as e:
             logger.exception(f"[server] ошибка при применении конфигурации: {e}")
+            return False
 
 
     def on_server_command(self, command: dict):
         """Обработка команды от сервера (вызывается из NetworkAgent)."""
+        self.server_command_received.emit(command)
+
+    def _execute_server_command(self, command: dict):
+        cmd = command.get("command")
+        payload = command.get("payload") or {}
+        command_id = command.get("command_id") or payload.get("command_id")
+
         try:
-            cmd = command.get("command")
-            from functools import partial
-
             if cmd == "lockscreen_on":
-                # Включаем блокировку экрана (локально)
-                QTimer.singleShot(0, self.lockscreen_on)
-                logger.info("[server] команда: lockscreen_on")
-                
-            if cmd == "lockscreen_off":
-                # Выключаем блокировку экрана (локально)
-                QTimer.singleShot(0, self.lockscreen_off)
-                logger.info("[server] команда: lockscreen_off")
-
-            if cmd == "start_protection":
-                if not self.is_monitoring:
-                    # Передаем ссылку на метод без круглых скобок ()
-                    QTimer.singleShot(0, self._safe_start_protection)
-                logger.info("[server] команда: start_protection")
-                
+                if not self.lockscreen_on():
+                    raise RuntimeError("Не удалось заблокировать экран")
+            elif cmd == "lockscreen_off":
+                if not self.lockscreen_off():
+                    raise RuntimeError("Не удалось разблокировать экран")
+            elif cmd == "start_protection":
+                if not self._safe_start_protection():
+                    raise RuntimeError("Не удалось включить защиту")
             elif cmd == "stop_protection":
-                # Принудительно останавливаем — даже если локальное
-                # состояние успело разъехаться с серверным, выполняем,
-                # иначе защита «зависает» во включённом состоянии.
-                
-                # Используем partial, чтобы безопасно «заморозить» аргумент from_remote=True
-                QTimer.singleShot(
-                    0, partial(self._safe_stop_protection, from_remote=True)
-                )
-                logger.info("[server] команда: stop_protection")
+                if not self._safe_stop_protection(from_remote=True):
+                    raise RuntimeError("Не удалось остановить защиту")
             elif cmd == "apply_config":
-                # Замораживаем аргумент command и вызываем выделенный метод в главном потоке
-                from functools import partial
-                QTimer.singleShot(0, partial(self._apply_config_from_server, command))
-                logger.info("[server] команда apply_config отправлена в главный поток")
+                if not self._apply_config_from_server(command):
+                    raise RuntimeError("Не удалось применить конфигурацию")
             elif cmd == "rename_agent":
-                payload = command.get("payload") or {}
-                new_name = (command.get("agent_name")
-                            or payload.get("agent_name") or "").strip()
-                if new_name:
-                    self.config["agent_name"] = new_name
-                    if getattr(self, "network_agent", None) is not None:
-                        self.network_agent.apply_agent_name(new_name)
-                    if hasattr(self, "agent_id_edit"):
-                        self.agent_id_edit.setText(new_name)
-                    self.config_manager.save(self.config)
-                    logger.info(f"[server] имя компьютера изменено: {new_name}")
+                new_name = (command.get("agent_name") or payload.get("agent_name") or "").strip()
+                if not new_name:
+                    raise ValueError("Имя компьютера пустое")
+                self.config["agent_name"] = new_name
+                if getattr(self, "network_agent", None) is not None:
+                    self.network_agent.apply_agent_name(new_name)
+                if hasattr(self, "agent_id_edit"):
+                    self.agent_id_edit.setText(new_name)
+                if not self.config_manager.save(self.config):
+                    raise RuntimeError("Не удалось сохранить имя")
             elif cmd == "block_process":
-                payload = command.get("payload") or {}
-                QTimer.singleShot(
-                    0,
-                    partial(
-                        self._block_process_from_server,
-                        payload.get("process_name"),
-                    ),
-                )
-                logger.info("[server] команда block_process отправлена в главный поток")
+                if not self._block_process_from_server(payload.get("process_name")):
+                    raise RuntimeError("Не удалось добавить процесс в список запрета")
             elif cmd == "close_browser_tab":
-                payload = command.get("payload") or {}
-                QTimer.singleShot(
-                    0,
-                    partial(
-                        self._close_browser_tab_from_server,
-                        payload.get("title"),
-                        payload.get("process_name"),
-                        payload.get("pid"),
-                        payload.get("window_handle"),
-                    ),
-                )
-                logger.info("[server] команда close_browser_tab отправлена в главный поток")
+                if not self._close_browser_tab_from_server(
+                    payload.get("title"),
+                    payload.get("process_name"),
+                    payload.get("pid"),
+                    payload.get("window_handle"),
+                ):
+                    raise RuntimeError("Не удалось закрыть вкладку")
+            elif cmd == "set_lockscreen_content":
+                self._begin_lockscreen_content_update(command_id, payload)
+                return
             elif cmd == "shutdown_pc":
-                logger.info("[server] команда: shutdown_pc")
+                self._report_remote_command(command_id, "completed")
                 self._shutdown_computer()
+                return
             elif cmd == "update":
-                payload = command.get("payload") or {}
                 url = command.get("url") or payload.get("url")
                 version = command.get("version") or payload.get("version") or ""
-                if url:
-                    logger.info(f"[server] update {version} -> {url}")
-                    QMessageBox.information(
-                        self, "Обновление",
-                        f"Сервер запросил обновление до v{version}.\n"
-                        f"Файл: {url}\nСкачайте вручную или дождитесь "
-                        f"автообновления.",
-                    )
-        except Exception:
-            logger.exception("Ошибка обработки команды сервера")
+                if not url:
+                    raise ValueError("В команде обновления отсутствует ссылка")
+                logger.info(f"[server] update {version} -> {url}")
+                QMessageBox.information(
+                    self,
+                    "Обновление",
+                    f"Сервер запросил обновление до v{version}.\n"
+                    f"Файл: {url}\nСкачайте вручную или дождитесь автообновления.",
+                )
+            else:
+                raise ValueError(f"Неизвестная команда: {cmd}")
+            self._report_remote_command(command_id, "completed")
+        except Exception as e:
+            logger.exception("Ошибка выполнения команды сервера: %s", cmd)
+            self._report_remote_command(command_id, "failed", str(e))
+
+    def _begin_lockscreen_content_update(self, command_id, payload):
+        text = validate_lockscreen_text(payload.get("text"))
+        image_url = validate_image_url(payload.get("image_url", ""))
+        self._lockscreen_content_generation += 1
+        result = {
+            "command_id": command_id,
+            "generation": self._lockscreen_content_generation,
+            "text": text,
+            "image_url": image_url,
+            "image_path": "",
+            "image_error": "",
+        }
+        if not image_url:
+            self._finish_lockscreen_content_update(result)
+            return
+
+        worker = threading.Thread(
+            target=self._download_lockscreen_content_image,
+            args=(result,),
+            daemon=True,
+        )
+        worker.start()
+
+    def _download_lockscreen_content_image(self, result):
+        try:
+            result["image_path"] = download_lockscreen_image(
+                result["image_url"],
+                os.path.join(self.config_manager.config_dir, "lockscreen"),
+            )
+        except (ValueError, OSError, urllib.error.URLError) as exc:
+            logger.warning(
+                "Не удалось скачать картинку экрана блокировки: %s",
+                type(exc).__name__,
+            )
+            result["image_error"] = "Картинку скачать не удалось"
+        self.lockscreen_content_ready.emit(result)
+
+    def _finish_lockscreen_content_update(self, result):
+        command_id = result["command_id"]
+        if result["generation"] != self._lockscreen_content_generation:
+            self._report_remote_command(
+                command_id,
+                "failed",
+                "Эти настройки заменены более новой командой",
+            )
+            return
+
+        config_keys = (
+            "lockscreen_text",
+            "lockscreen_image_url",
+            "lockscreen_image_path",
+        )
+        previous_values = {
+            key: self.config.get(key)
+            for key in config_keys
+        }
+        self.config["lockscreen_text"] = result["text"]
+        self.config["lockscreen_image_url"] = result["image_url"]
+        self.config["lockscreen_image_path"] = (
+            result["image_path"] if not result["image_error"] else ""
+        )
+        if not self.config_manager.save(self.config):
+            self.config.update(previous_values)
+            self._report_remote_command(
+                command_id,
+                "failed",
+                "Не удалось сохранить настройки экрана блокировки",
+            )
+            return
+
+        if self.lockscreen is not None:
+            self.lockscreen.update_content(
+                self.config["lockscreen_text"],
+                self.config["lockscreen_image_path"],
+            )
+        result_message = (
+            "Картинка не загрузилась; отображается только текст."
+            if result["image_error"]
+            else ""
+        )
+        self._report_remote_command(command_id, "completed", result_message)
+
+    def _report_remote_command(self, command_id, status, result=""):
+        agent = getattr(self, "network_agent", None)
+        if agent is not None:
+            agent.report_command_result(command_id, status, result)
 
     def _block_process_from_server(self, process_name):
         if not isinstance(process_name, str):
             logger.warning("[server] получено некорректное имя процесса для блокировки")
-            return
+            return False
 
         process_name = process_name.strip()
         if (
@@ -1501,10 +1762,10 @@ class MainWindow(QMainWindow):
             or not process_name.lower().endswith(".exe")
         ):
             logger.warning("[server] получено некорректное имя процесса: %r", process_name)
-            return
+            return False
         if process_name.lower() == os.path.basename(sys.executable).lower():
             logger.warning("[server] запрещена блокировка самого AntiGameController")
-            return
+            return False
 
         process_names = [
             self.process_list.item(i).text()
@@ -1512,7 +1773,7 @@ class MainWindow(QMainWindow):
         ]
         if any(name.lower() == process_name.lower() for name in process_names):
             logger.info("[server] процесс уже находится в списке запрета: %s", process_name)
-            return
+            return True
 
         process_names.append(process_name)
         old_blocked_processes = self.config.get("blocked_processes", [])
@@ -1520,7 +1781,7 @@ class MainWindow(QMainWindow):
         if not self.config_manager.save(self.config):
             self.config["blocked_processes"] = old_blocked_processes
             logger.error("[server] не удалось сохранить список запрещенных процессов")
-            return
+            return False
 
         self.process_list.addItem(process_name)
         threading.Thread(
@@ -1530,6 +1791,7 @@ class MainWindow(QMainWindow):
             daemon=True,
         ).start()
         logger.info("[server] процесс добавлен в список запрета: %s", process_name)
+        return True
 
     def _close_browser_tab_from_server(
         self, title, process_name, pid, window_handle
@@ -1541,14 +1803,16 @@ class MainWindow(QMainWindow):
             or not isinstance(window_handle, int)
         ):
             logger.warning("[server] получены некорректные данные вкладки браузера")
-            return
+            return False
         try:
             close_active_browser_tab(
                 title, process_name, pid, window_handle
             )
             logger.info("[server] закрыта вкладка браузера: %s", title)
+            return True
         except Exception:
             logger.exception("[server] не удалось закрыть вкладку браузера")
+            return False
 
     # ------------- Защита (мониторинг) -------------
 
@@ -1556,22 +1820,26 @@ class MainWindow(QMainWindow):
         """Запуск защиты по команде сервера — без диалогов, с защитой от race."""
         try:
             if self.is_monitoring:
-                return
+                return True
             self.start_protection()
+            return self.is_monitoring
         except Exception:
             logger.exception("remote start_protection failed")
+            return False
 
     def _safe_stop_protection(self, from_remote: bool = False):
         """Остановка защиты по команде сервера — без диалогов, с защитой от race."""
         try:
             if self.is_monitoring:
                 self.stop_protection(from_remote=from_remote)
+            return not self.is_monitoring
         except Exception:
             logger.exception("remote stop_protection failed")
+            return False
 
     def start_protection(self):
         if self.is_monitoring:
-            return
+            return True
         self.save_lists_from_ui()
         self.apply_blocking()
         self.is_monitoring = True
@@ -1584,6 +1852,7 @@ class MainWindow(QMainWindow):
 
         logger.info("Защита запущена")
         self.statusBar().showMessage("Защита активна", 3000)
+        return True
 
     def stop_protection(self, from_remote=False):
         """Остановка защиты (локально под паролем или удаленно по команде сервера)."""
@@ -1622,6 +1891,7 @@ class MainWindow(QMainWindow):
             self.update_status()
         except Exception as e:
             logger.error(f"Ошибка при обновлении статуса UI: {e}")
+        return not self.is_monitoring
 
     def _shutdown_application(self):
         watchdog.mark_main_shutting_down()

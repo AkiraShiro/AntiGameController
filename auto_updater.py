@@ -18,12 +18,13 @@ import os
 import sys
 import json
 import time
-import shutil
 import tempfile
 import threading
 import urllib.request
 import subprocess
 import ssl
+import re
+from urllib.parse import urlparse
 from logger import get_logger
 from version import CURRENT_VERSION
 
@@ -53,6 +54,7 @@ class AutoUpdater:
         self.main = main_window
         self.running = False
         self.thread: threading.Thread | None = None
+        self._update_lock = threading.Lock()
 
     # ----- публичный API -----
 
@@ -93,11 +95,7 @@ class AutoUpdater:
     # ----- GitHub API & SSL -----
 
     def _get_ssl_context(self):
-        """Контекст без проверки SSL (обход CERTIFICATE_VERIFY_FAILED)."""
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        return ctx
+        return ssl.create_default_context()
 
     def _api_url(self) -> str:
         repo = GITHUB_REPOSITORY
@@ -119,23 +117,27 @@ class AutoUpdater:
         return data
 
     def _maybe_apply(self, release: dict):
-        tag = (release.get("tag_name") or "").lstrip("v")
+        tag = release.get("tag_name") or ""
+        version = self._parse_version(tag)
+        if version is None:
+            logger.warning("Пропускаю релиз с некорректным тегом версии: %r", tag)
+            return
         current = self.config.get("installed_version", CURRENT_VERSION)
-        if not tag:
+        current_version = self._parse_version(current)
+        if current_version is None:
+            logger.warning("Некорректная установленная версия: %r", current)
             return
 
-        # НОВЫЙ КОД: Функция для правильного парсинга версий
-        import re
-        def parse_v(version_str):
-            # Извлекаем все числа из строки версии. "0.11" превратится в (0, 11)
-            return tuple(map(int, re.findall(r'\d+', str(version_str))))
-
-        # Если версия на GitHub меньше или равна текущей, то ничего не скачиваем
-        if parse_v(tag) <= parse_v(current):
-            logger.debug(f"Уже установлена актуальная или более новая версия (текущая: {current}, на сервере: {tag})")
+        if version <= current_version:
+            logger.debug(
+                "Уже установлена актуальная или более новая версия "
+                "(текущая: %s, на сервере: %s)",
+                current,
+                tag,
+            )
             return
 
-        logger.info(f"Доступна новая версия: {tag} (текущая {current})")
+        logger.info("Доступна новая версия: %s (текущая %s)", tag, current)
         asset = self._pick_asset(release)
         if not asset:
             logger.warning("В релизе нет подходящего .exe-ассета")
@@ -143,12 +145,33 @@ class AutoUpdater:
         if not self.config.get("auto_update", True):
             self._notify_new_version(tag, release.get("html_url"))
             return
+        if not getattr(sys, "frozen", False):
+            logger.info("Автоустановка обновлений доступна только в собранном EXE")
+            self._notify_new_version(tag, release.get("html_url"))
+            return
         self._download_and_replace(asset["browser_download_url"], tag)
+
+    @staticmethod
+    def _parse_version(version: str):
+        match = re.fullmatch(r"v?(\d+(?:\.\d+){1,3})", str(version).strip())
+        if not match:
+            return None
+        return tuple(int(part) for part in match.group(1).split(".")) + (0,) * (
+            4 - len(match.group(1).split("."))
+        )
 
     def _pick_asset(self, release: dict) -> dict | None:
         """Ищет .exe, желательно с 'AntiGame' в имени."""
         assets = release.get("assets", [])
-        cands = [a for a in assets if a["name"].lower().endswith(".exe")]
+        if not isinstance(assets, list):
+            return None
+        cands = [
+            asset for asset in assets
+            if isinstance(asset, dict)
+            and isinstance(asset.get("name"), str)
+            and asset["name"].lower().endswith(".exe")
+            and self._is_github_asset_url(asset.get("browser_download_url"))
+        ]
         if not cands:
             return None
         for a in cands:
@@ -156,76 +179,151 @@ class AutoUpdater:
                 return a
         return cands[0]
 
+    @staticmethod
+    def _is_github_asset_url(url: str | None) -> bool:
+        if not isinstance(url, str):
+            return False
+        parsed = urlparse(url)
+        return parsed.scheme == "https" and parsed.hostname == "github.com"
+
     # ----- скачивание и замена -----
 
     def _download_and_replace(self, url: str, new_version: str):
-        logger.info(f"Скачиваю обновление {new_version}...")
-        
-        # Сохраняем в фиксированную папку во временном хранилище
+        if not self._update_lock.acquire(blocking=False):
+            raise RuntimeError("Установка обновления уже выполняется")
+        try:
+            self._download_and_replace_locked(url, new_version)
+        finally:
+            self._update_lock.release()
+
+    def _download_and_replace_locked(self, url: str, new_version: str):
+        if not self._is_github_asset_url(url):
+            raise ValueError("URL установщика должен вести на github.com по HTTPS")
+        if self._parse_version(new_version) is None:
+            raise ValueError("Некорректная версия установщика")
+
+        logger.info("Скачиваю обновление %s...", new_version)
         download_dir = os.path.join(tempfile.gettempdir(), "antigame_updates")
         os.makedirs(download_dir, exist_ok=True)
         new_exe = os.path.join(download_dir, f"update_{new_version}.exe")
+        partial_exe = new_exe + ".download"
 
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "AntiGameController-Updater"})
+            req = urllib.request.Request(
+                url, headers={"User-Agent": "AntiGameController-Updater"}
+            )
             context = self._get_ssl_context()
-            
-            with urllib.request.urlopen(req, context=context) as response, open(new_exe, 'wb') as out_file:
-                shutil.copyfileobj(response, out_file)
-                
+            with urllib.request.urlopen(req, timeout=60, context=context) as response:
+                content_length = response.headers.get("Content-Length")
+                if content_length and int(content_length) > 500 * 1024 * 1024:
+                    raise ValueError("Размер установщика превышает 500 МБ")
+                total = 0
+                with open(partial_exe, "wb") as out_file:
+                    while True:
+                        chunk = response.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        total += len(chunk)
+                        if total > 500 * 1024 * 1024:
+                            raise ValueError("Размер установщика превышает 500 МБ")
+                        out_file.write(chunk)
+                if content_length and total != int(content_length):
+                    raise ValueError("Скачан неполный установщик")
+            with open(partial_exe, "rb") as downloaded:
+                if downloaded.read(2) != b"MZ" or total < 64:
+                    raise ValueError("Скачанный файл не является EXE")
+            os.replace(partial_exe, new_exe)
             self._run_updater_bat(new_exe, new_version)
         except Exception as e:
-            logger.error(f"Скачивание/замена не удались: {e}")
+            for path in (partial_exe, new_exe):
+                try:
+                    if os.path.isfile(path):
+                        os.remove(path)
+                except OSError:
+                    logger.warning("Не удалось удалить временный файл обновления: %s", path)
+            logger.error("Скачивание/замена не удались: %s", e)
+            raise
 
     def _run_updater_bat(self, new_exe: str, new_version: str):
         """Создаёт .bat, который заменит текущий EXE и перезапустит."""
-        if getattr(sys, "frozen", False):
-            current_exe = sys.executable
-        else:
-            current_exe = os.path.abspath(sys.argv[0])
+        if os.name != "nt" or not getattr(sys, "frozen", False):
+            raise RuntimeError("Замена установщика поддерживается только в Windows EXE")
+        current_exe = os.path.abspath(sys.executable)
 
         bat_path = os.path.join(tempfile.gettempdir(), "antigame_updater.bat")
         marker_dir = os.path.join(tempfile.gettempdir(), "AntiGameController")
         os.makedirs(marker_dir, exist_ok=True)
         update_marker = os.path.join(marker_dir, "update.pending")
-        with open(update_marker, "w", encoding="ascii") as marker:
-            marker.write(new_version)
+        staging_exe = current_exe + ".update"
+        backup_exe = current_exe + ".previous"
         
-        # Скрипт ждет завершения процесса, подменяет exe, запускает его и чистит за собой мусор.
-        # ВАЖНО: set _MEIPASS= сбрасывает путь к старой временной папке PyInstaller.
         script = f"""@echo off
+setlocal EnableDelayedExpansion
 chcp 65001 > nul
 set _MEIPASS=
 set _MEIPASS2=
 set PYINSTALLER_RESET_ENVIRONMENT=1
 timeout /t 2 /nobreak > nul
+set /a waits=0
 :waitloop
 tasklist /FI "IMAGENAME eq {os.path.basename(current_exe)}" 2>NUL | find /I "{os.path.basename(current_exe)}" >NUL
 if "%ERRORLEVEL%"=="0" (
+    set /a waits+=1
+    if !waits! GEQ 60 goto failed
     timeout /t 1 /nobreak > nul
     goto waitloop
 )
-for %%I in ("AGC_*.exe") do tasklist /FI "IMAGENAME eq %%~nxI" 2>NUL | find /I "%%~nxI" >NUL && (
-    timeout /t 1 /nobreak > nul
-    goto waitloop
+copy /Y "{new_exe}" "{staging_exe}" > nul
+if errorlevel 1 goto failed
+fc /b "{new_exe}" "{staging_exe}" > nul
+if errorlevel 1 goto failed
+move /Y "{current_exe}" "{backup_exe}" > nul
+if errorlevel 1 goto failed
+move /Y "{staging_exe}" "{current_exe}" > nul
+if errorlevel 1 (
+    move /Y "{backup_exe}" "{current_exe}" > nul
+    goto failed
 )
-:copyretry
-copy /Y "{new_exe}" "{current_exe}" > nul
-if not exist "{current_exe}" goto copyretry
+fc /b "{new_exe}" "{current_exe}" > nul
+if errorlevel 1 (
+    del /Q "{current_exe}" > nul
+    move /Y "{backup_exe}" "{current_exe}" > nul
+    goto failed
+)
 start "" "{current_exe}"
-timeout /t 5 /nobreak > nul
+timeout /t 30 /nobreak > nul
+tasklist /FI "IMAGENAME eq {os.path.basename(current_exe)}" 2>NUL | find /I "{os.path.basename(current_exe)}" >NUL
+if errorlevel 1 goto rollback
 del /Q "{update_marker}" > nul
 del /Q "{new_exe}" > nul
+del /Q "{backup_exe}" > nul
 del /Q "{bat_path}"
+exit /b 0
+:rollback
+del /Q "{current_exe}" > nul
+move /Y "{backup_exe}" "{current_exe}" > nul
+del /Q "{update_marker}" > nul
+del /Q "{new_exe}" > nul
+start "" "{current_exe}"
+del /Q "{bat_path}"
+exit /b 1
+:failed
+if exist "{backup_exe}" move /Y "{backup_exe}" "{current_exe}" > nul
+if exist "{staging_exe}" del /Q "{staging_exe}" > nul
+del /Q "{update_marker}" > nul
+del /Q "{new_exe}" > nul
+del /Q "{backup_exe}" > nul
+tasklist /FI "IMAGENAME eq {os.path.basename(current_exe)}" 2>NUL | find /I "{os.path.basename(current_exe)}" >NUL
+if errorlevel 1 start "" "{current_exe}"
+del /Q "{bat_path}"
+exit /b 1
 """
-        with open(bat_path, "w", encoding="utf-8") as f:
-            f.write(script)
-
-        # Запоминаем версию
-        self.config["installed_version"] = new_version
-
-        logger.info(f"Запускаю updater.bat для замены на {new_version}")
+        logger.info("Запускаю updater.bat для замены на %s", new_version)
         try:
+            with open(bat_path, "w", encoding="utf-8") as f:
+                f.write(script)
+            with open(update_marker, "w", encoding="ascii") as marker:
+                marker.write(new_version)
             kwargs = {"shell": False, "close_fds": True}
             if os.name == "nt":
                 kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
@@ -256,9 +354,14 @@ del /Q "{bat_path}"
             except Exception:
                 pass
             os._exit(0)
-
         except Exception as e:
+            for path in (update_marker, bat_path):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
             logger.error(f"Не удалось запустить updater.bat: {e}")
+            raise
 
     # ----- UI уведомление -----
 

@@ -6,6 +6,8 @@ from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
+from lockscreen_content import DEFAULT_LOCKSCREEN_TEXT
+
 # Windows-консоль в cp1251/cp1252 не печатает Unicode (✗, ✓, кириллица в print)
 # Включаем UTF-8 для stdout/stderr, чтобы дебаг-принты не роняли приложение.
 try:
@@ -82,6 +84,9 @@ class ConfigManager:
             "enable_bsod_close_protection": False,
             "host_mode": False,
             "theme": "dark",
+            "lockscreen_text": DEFAULT_LOCKSCREEN_TEXT,
+            "lockscreen_image_url": "",
+            "lockscreen_image_path": "",
         }
 
     def migrate_config(self, config: dict) -> dict:

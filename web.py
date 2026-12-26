@@ -28,17 +28,6 @@ html = '''<!doctype html>
   --radius-md: 10px;
   --radius-sm: 6px;
 }
-for (const button of tr.querySelectorAll("[data-command]")) {
-  button.addEventListener("click", () => cmd(a.agent_id, button.dataset.command));
-}
-const renameButton = tr.querySelector("[data-rename-agent]");
-if (renameButton) {
-  renameButton.addEventListener("click", () => renameAgent(a.agent_id));
-}
-const configSelect = tr.querySelector(".agent-config-select");
-if (configSelect) {
-  configSelect.addEventListener("change", () => assignConfig(a.agent_id, configSelect.value));
-}
 
 * {
   box-sizing: border-box;
@@ -153,7 +142,7 @@ section.panel::before {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  cursor: pointer;
+  cursor: default;
   user-select: none;
 }
 
@@ -898,6 +887,35 @@ button.muted {
     flex: 1 1 40%;
   }
 
+  .group-toolbar > * {
+    flex: 1 1 44%;
+    min-width: 0;
+  }
+
+  .group-filter,
+  .group-toolbar input {
+    flex: 1 1 100%;
+  }
+
+  .data-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .primary-nav {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+  }
+
+  .primary-nav::-webkit-scrollbar {
+    display: none;
+  }
+
   .field-group {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -965,6 +983,14 @@ button.muted {
   .focus-app button {
     width: 100%;
   }
+
+  .overview-card {
+    padding: 12px;
+  }
+
+  .overview-card strong {
+    font-size: 21px;
+  }
 }
 
 .brand-subtitle {
@@ -972,6 +998,297 @@ button.muted {
   color: var(--text-muted);
   font-size: 12px;
   font-weight: 500;
+}
+
+.group-toolbar,
+.events-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.group-filter,
+.events-toolbar label {
+  display: grid;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.group-toolbar input,
+.group-toolbar select,
+.events-toolbar select,
+.agent-group-select {
+  min-width: 140px;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-main);
+}
+
+.group-assignment-label {
+  display: block;
+  margin: 8px 0 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.data-panel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.responsive-data-table {
+  display: grid;
+}
+
+.data-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) minmax(150px, 1.2fr) minmax(130px, 1fr) minmax(150px, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  overflow-wrap: anywhere;
+}
+
+.data-row:last-child { border-bottom: 0; }
+.data-row small { grid-column: 1 / -1; color: var(--text-muted); }
+.command-status { font-weight: 600; }
+.status-queued, .status-received { color: #f2c66d; }
+.status-completed { color: var(--neon-green); }
+.status-failed, .event-error { color: var(--neon-red); }
+.event-warning { color: #f2c66d; }
+.event-severity { font-size: 11px; font-weight: 700; }
+.data-row time { color: var(--text-muted); font-size: 12px; }
+.event-summary { color: var(--text-muted); font-size: 13px; }
+.empty-state { padding: 18px; color: var(--text-muted); text-align: center; }
+
+.admin-section { margin-top: 28px; }
+
+.lockscreen-panel {
+  margin-top: 28px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+}
+
+.lockscreen-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 18px;
+  cursor: pointer;
+}
+
+.lockscreen-summary h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.lockscreen-summary p {
+  margin: 5px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.lockscreen-summary-action {
+  flex: 0 0 auto;
+  color: var(--neon-cyan);
+  font-size: 13px;
+}
+
+.lockscreen-summary-action .expanded {
+  display: none;
+}
+
+.lockscreen-panel[open] .lockscreen-summary-action .collapsed {
+  display: none;
+}
+
+.lockscreen-panel[open] .lockscreen-summary-action .expanded {
+  display: inline;
+}
+
+.lockscreen-summary-action::after {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 3px 3px 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.lockscreen-panel[open] .lockscreen-summary-action::after {
+  margin-bottom: 0;
+  transform: rotate(225deg);
+}
+
+.lockscreen-panel[open] .lockscreen-summary {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.lockscreen-panel-content {
+  padding: 18px;
+}
+
+.lockscreen-editor {
+  display: grid;
+  gap: 14px;
+  max-width: 860px;
+}
+
+.lockscreen-editor > label {
+  display: grid;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.lockscreen-editor select,
+.lockscreen-editor input,
+.lockscreen-editor textarea {
+  width: 100%;
+}
+
+.lockscreen-preview {
+  min-height: 120px;
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: #0d0d0d;
+  text-align: center;
+}
+
+#lockscreenPreviewText {
+  color: #fff;
+  font-size: clamp(18px, 3vw, 28px);
+  font-weight: 700;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lockscreen-help {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .lockscreen-summary {
+    padding: 12px;
+  }
+
+  .lockscreen-panel-content {
+    padding: 12px;
+  }
+}
+
+.primary-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.primary-nav a {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.primary-nav a:hover,
+.primary-nav a:focus-visible {
+  background: #18263a;
+  color: var(--text-main);
+  outline: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 18px;
+}
+
+.overview-card {
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: linear-gradient(145deg, #142238, #111b2b);
+}
+
+.overview-card span,
+.overview-card strong {
+  display: block;
+}
+
+.overview-card span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.overview-card strong {
+  margin-top: 8px;
+  font-size: 25px;
+  line-height: 1;
+}
+
+.overview-card.online strong { color: var(--neon-green); }
+.overview-card.protected strong { color: var(--neon-cyan); }
+
+.agent-search {
+  display: flex;
+  flex: 1 1 220px;
+  gap: 6px;
+  min-width: min(100%, 240px);
+}
+
+.agent-search input {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.agent-load-error {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid #8a4655;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 119, 133, 0.1);
+  color: #ffadb5;
+}
+
+.agent-load-error[hidden],
+#agentsEmpty[hidden] {
+  display: none;
 }
 
 .table-container {
@@ -1121,6 +1438,35 @@ button.muted {
     flex-direction: column;
   }
 
+  .overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .primary-nav {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+
+  .group-toolbar > * {
+    flex: 1 1 44%;
+    min-width: 0;
+  }
+
+  .group-filter,
+  .agent-search,
+  .group-toolbar > input {
+    flex: 1 1 100%;
+  }
+
+  .agent-search input {
+    min-width: 0;
+  }
+
+  .data-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
   #agentsTable tbody {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1134,6 +1480,14 @@ button.muted {
 
   .brand-subtitle {
     margin-left: 0;
+  }
+
+  .overview-card {
+    padding: 12px;
+  }
+
+  .overview-card strong {
+    font-size: 21px;
   }
 
   #agentsTable tbody tr {
@@ -1166,6 +1520,13 @@ button.muted {
 
 <header>
   <h1>🛡️ Anti-Game Controller <span class="brand-subtitle">Сетевая панель</span></h1>
+  <nav class="primary-nav" aria-label="Быстрый переход">
+    <a href="#agentsHeading">Компьютеры</a>
+    <a href="#configPanel">Конфигурации</a>
+    <a href="#lockscreenSection">Экран блокировки</a>
+    <a href="#commandsHeading">Команды</a>
+    <a href="#eventsHeading">События</a>
+  </nav>
   <div class="header-controls">
     <label class="checkbox-label">
       <input type="checkbox" id="onlyOnlineCheck" onchange="toggleOnlyOnline(this.checked)">
@@ -1186,16 +1547,36 @@ button.muted {
     </div>
   </section>
 
+  <section class="overview-grid" aria-label="Сводка сети">
+    <article class="overview-card">
+      <span>Всего компьютеров</span>
+      <strong id="summaryTotal">0</strong>
+    </article>
+    <article class="overview-card online">
+      <span>В сети</span>
+      <strong id="summaryOnline">0</strong>
+    </article>
+    <article class="overview-card protected">
+      <span>Защита включена</span>
+      <strong id="summaryProtected">0</strong>
+    </article>
+    <article class="overview-card">
+      <span>Групп</span>
+      <strong id="summaryGroups">0</strong>
+    </article>
+  </section>
+
   <!-- Collapsible Section -->
   <section class="panel" id="configPanel">
-    <div class="panel-header" onclick="toggleConfigPanel()">
+    <div class="panel-header">
       <div class="panel-title-wrapper">
         <h2>Управление Конфигурациями</h2>
       </div>
-      <button type="button" class="toggle-btn" id="togglePanelBtn">[ Развернуть ]</button>
+      <button type="button" class="toggle-btn" id="togglePanelBtn"
+        aria-expanded="false" aria-controls="configContent" onclick="toggleConfigPanel()">Развернуть</button>
     </div>
 
-    <div class="panel-content">
+    <div class="panel-content" id="configContent">
       <!-- Top Dropdown & Actions Bar -->
       <div class="config-select-bar">
         <div class="select-wrapper">
@@ -1219,12 +1600,38 @@ button.muted {
           </div>
         </div>
 
-        <div class="field-row">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <label for="configBody">Параметры (JSON)</label>
-            <div id="jsonStatus" class="json-status valid">✓ Валидный JSON</div>
+        <div class="field-group">
+          <div class="field-row">
+            <label for="blockedProcesses">Запрещённые процессы (по одному на строку)</label>
+            <textarea id="blockedProcesses" spellcheck="false" placeholder="game.exe"></textarea>
           </div>
-          <textarea id="configBody" spellcheck="false" oninput="validateJsonLive()"></textarea>
+          <div class="field-row">
+            <label for="blockedWebsites">Запрещённые сайты (по одному на строку)</label>
+            <textarea id="blockedWebsites" spellcheck="false" placeholder="example.com"></textarea>
+          </div>
+        </div>
+        <div class="field-group">
+          <div class="field-row">
+            <label for="checkInterval">Интервал проверки, секунд</label>
+            <input id="checkInterval" type="number" min="1" max="60" value="5">
+          </div>
+          <div class="field-row">
+            <label for="configTheme">Тема приложения</label>
+            <select id="configTheme">
+              <option value="dark">Тёмная</option>
+              <option value="light">Светлая</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-group config-checkboxes">
+          <label class="checkbox-label"><input id="configAutoStart" type="checkbox"> Запускать защиту автоматически</label>
+          <label class="checkbox-label"><input id="configProcessProtection" type="checkbox"> Защищать процессы</label>
+          <label class="checkbox-label"><input id="configAutostartTask" type="checkbox"> Запускать программу при входе</label>
+          <label class="checkbox-label"><input id="configNotifications" type="checkbox"> Показывать уведомления</label>
+        </div>
+        <div class="field-row">
+          <label for="notificationMessage">Текст уведомления</label>
+          <textarea id="notificationMessage" spellcheck="false"></textarea>
         </div>
 
         <div class="toolbar">
@@ -1251,6 +1658,27 @@ button.muted {
       </div>
       <span class="header-stat">В сети <strong id="onlineCount">0</strong></span>
     </div>
+    <div class="group-toolbar">
+      <div class="agent-search">
+        <label class="visually-hidden" for="agentSearch">Поиск компьютеров</label>
+        <input id="agentSearch" type="text" placeholder="Поиск по имени, IP, процессу…"
+          title="Быстрый поиск (клавиша /)" oninput="filterAgents(this.value)">
+        <button type="button" class="muted" onclick="clearAgentSearch()" aria-label="Очистить поиск">Очистить</button>
+      </div>
+      <div class="group-filter">
+        <label for="groupFilter">Группа</label>
+        <select id="groupFilter" onchange="loadAgents()">
+          <option value="">Все компьютеры</option>
+          <option value="__none__">Без группы</option>
+        </select>
+      </div>
+      <input id="newGroupName" type="text" maxlength="80" placeholder="Новая группа">
+      <button type="button" onclick="createGroup()">Создать группу</button>
+      <button type="button" class="danger" onclick="deleteSelectedGroup()">Удалить группу</button>
+      <button type="button" onclick="runGroupCommand('start_protection')">▶ Включить защиту группе</button>
+      <button type="button" class="muted" onclick="runGroupCommand('stop_protection')">■ Остановить защиту группе</button>
+      <button type="button" class="muted" onclick="applyConfigToGroup()">Назначить конфиг группе</button>
+    </div>
     <div class="table-container">
       <table id="agentsTable">
         <thead>
@@ -1269,6 +1697,102 @@ button.muted {
         <tbody></tbody>
       </table>
     </div>
+    <div id="agentsEmpty" class="empty-state" hidden></div>
+    <div id="agentLoadError" class="agent-load-error" role="status" hidden></div>
+  </section>
+
+  <details class="lockscreen-panel" id="lockscreenSection" aria-labelledby="lockscreenHeading">
+    <summary class="lockscreen-summary">
+      <div>
+        <h2 id="lockscreenHeading">Экран блокировки</h2>
+        <p>Настройки текста и картинки для выбранного компьютера</p>
+      </div>
+      <span class="lockscreen-summary-action">
+        <span class="collapsed">Настроить</span>
+        <span class="expanded">Свернуть</span>
+      </span>
+    </summary>
+    <div class="lockscreen-panel-content">
+      <div class="lockscreen-editor">
+        <label for="lockscreenAgentSelect">Компьютер
+          <select id="lockscreenAgentSelect" onchange="onLockscreenAgentChange(this.value)">
+            <option value="">Загрузка компьютеров…</option>
+          </select>
+        </label>
+        <label for="lockscreenTheme">Готовая тема
+          <select id="lockscreenTheme" onchange="applyLockscreenTheme(this.value)">
+            <option value="">Свой текст</option>
+            <option value="focus">Фокус-покус</option>
+            <option value="quest">Миссия: сосредоточиться</option>
+            <option value="space">Космопатруль</option>
+            <option value="cat">Кот-сисадмин</option>
+            <option value="boss">Режим босса</option>
+          </select>
+        </label>
+        <label for="lockscreenText">Текст на экране (до 500 символов)
+          <textarea id="lockscreenText" rows="5" maxlength="500"
+            oninput="onLockscreenTextInput()"></textarea>
+        </label>
+        <label for="lockscreenImageUrl">Ссылка на картинку (необязательно)
+          <input id="lockscreenImageUrl" type="url" maxlength="2048"
+            placeholder="https://example.com/picture.png"
+            oninput="onLockscreenImageUrlInput()">
+        </label>
+        <p class="lockscreen-help">
+          Картинка скачивается на выбранный ПК. На экране блокировки показывается
+          только локально сохранённая картинка и текст — ссылка там не отображается.
+          Если скачать или показать картинку не удастся, останется только текст.
+        </p>
+        <div class="lockscreen-preview" aria-live="polite">
+          <strong>Пример текста на экране</strong>
+          <div id="lockscreenPreviewText"></div>
+        </div>
+        <button type="button" onclick="saveLockscreenSettings()">
+          Сохранить и отправить на ПК
+        </button>
+        <div id="lockscreenSettingsStatus" role="status" class="lockscreen-help"></div>
+      </div>
+    </div>
+  </details>
+
+  <section class="admin-section" aria-labelledby="commandsHeading">
+    <div class="section-heading">
+      <div>
+        <h2 id="commandsHeading">Выполнение команд</h2>
+        <p>Статус отправленных действий на компьютерах.</p>
+      </div>
+      <button type="button" class="muted" onclick="loadCommandStatuses()">Обновить</button>
+    </div>
+    <div id="commandStatuses" class="data-panel"></div>
+  </section>
+
+  <section class="admin-section" aria-labelledby="eventsHeading">
+    <div class="section-heading">
+      <div>
+        <h2 id="eventsHeading">События</h2>
+        <p>Блокировки, изменения состояния и ошибки агентов.</p>
+      </div>
+      <button type="button" class="muted" onclick="loadEvents()">Обновить</button>
+    </div>
+    <div class="events-toolbar">
+      <label>Период
+        <select id="eventPeriod" onchange="loadEvents()">
+          <option value="1">Последний час</option>
+          <option value="24" selected>24 часа</option>
+          <option value="168">7 дней</option>
+          <option value="720">30 дней</option>
+        </select>
+      </label>
+      <label>Хранить
+        <select id="eventRetention" onchange="saveEventRetention(this.value)">
+          <option value="7">7 дней</option>
+          <option value="30" selected>30 дней</option>
+          <option value="90">90 дней</option>
+        </select>
+      </label>
+      <span id="eventSummary" class="event-summary"></span>
+    </div>
+    <div id="eventList" class="data-panel"></div>
   </section>
 </main>
 
@@ -1280,6 +1804,21 @@ let cachedConfigs = [];
 let configEditorDirty = false;
 let agentsRequestInFlight = false;
 let lastAgentsRenderKey = "";
+let configAdditionalFields = {};
+let cachedGroups = [];
+let cachedAgents = [];
+let agentSearchTimer = null;
+let commandStatusRequestInFlight = false;
+let eventsRequestInFlight = false;
+let selectedLockscreenAgentId = "";
+let lockscreenEditorDirty = false;
+const LOCKSCREEN_THEMES = {
+  focus: "ФОКУС ПОКУС\\n\\nКОМПЬЮТЕР В БЛОКУС\\n\\nВЫ УСТАНОВИЛИ МАЙНЕР\\n\\nКОМПЬЮТЕР ДОБЫВАЕТ НАМ $$$",
+  quest: "МИССИЯ: СОСРЕДОТОЧИТЬСЯ\\n\\nАГЕНТ, ВЕРНИСЬ К ЗАДАНИЮ!\\n\\nНАГРАДА: МОЗГИ +100",
+  space: "КОСМОПАТРУЛЬ НА СВЯЗИ\\n\\nОТКЛОНЕНИЕ К ИГРАМ\\n\\nЗАБЛОКИРОВАНО!",
+  cat: "КОТ-СИСАДМИН СЛЕДИТ\\n\\nМЯУ — ПОРА ЗАНИМАТЬСЯ ДЕЛОМ",
+  boss: "РЕЖИМ БОССА\\n\\nСНАЧАЛА ЗАДАНИЕ\\n\\nПОТОМ ПОБЕДНЫЙ ЛУТ!",
+};
 
 // Cookie Helpers
 function setCookie(name, value, days = 365) {
@@ -1312,10 +1851,28 @@ function toggleConfigPanel() {
     const btn = document.getElementById("togglePanelBtn");
     panel.classList.toggle("open");
     if (panel.classList.contains("open")) {
-        btn.textContent = "[ Свернуть ]";
+        btn.textContent = "Свернуть";
+        btn.setAttribute("aria-expanded", "true");
     } else {
-        btn.textContent = "[ Развернуть ]";
+        btn.textContent = "Развернуть";
+        btn.setAttribute("aria-expanded", "false");
     }
+}
+
+function filterAgents(value) {
+    if (agentSearchTimer) clearTimeout(agentSearchTimer);
+    agentSearchTimer = setTimeout(() => {
+        agentSearchTimer = null;
+        lastAgentsRenderKey = "";
+        loadAgents();
+    }, 180);
+}
+
+function clearAgentSearch() {
+    const search = document.getElementById("agentSearch");
+    search.value = "";
+    filterAgents("");
+    search.focus();
 }
 
 function markConfigEditorDirty() {
@@ -1346,19 +1903,76 @@ function escapeAttr(value) {
         .replace(/'/g, "&#39;");
 }
 
-function validateJsonLive() {
-    const val = document.getElementById("configBody").value;
-    const statusEl = document.getElementById("jsonStatus");
-    try {
-        JSON.parse(val);
-        statusEl.textContent = "✓ Валидный JSON";
-        statusEl.className = "json-status valid";
-        return true;
-    } catch (e) {
-        statusEl.textContent = "✕ Ошибка в JSON";
-        statusEl.className = "json-status invalid";
-        return false;
+function russianCountForm(count, forms) {
+    const lastTwo = Math.abs(count) % 100;
+    const last = lastTwo % 10;
+    if (lastTwo >= 11 && lastTwo <= 14) return forms[2];
+    if (last === 1) return forms[0];
+    if (last >= 2 && last <= 4) return forms[1];
+    return forms[2];
+}
+
+function fillConfigForm(body) {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+        throw new Error("Конфигурация должна быть JSON-объектом");
     }
+    const fields = [
+        "agent_name", "blocked_processes", "blocked_websites", "check_interval",
+        "auto_start", "show_notifications", "notification_message",
+        "enable_autostart", "enable_process_protection", "theme"
+    ];
+    configAdditionalFields = Object.fromEntries(
+        Object.entries(body || {}).filter(([key]) => !fields.includes(key))
+    );
+    document.getElementById("agentName").value = body.agent_name || "";
+    document.getElementById("blockedProcesses").value =
+        (body.blocked_processes || []).join("\\n");
+    document.getElementById("blockedWebsites").value =
+        (body.blocked_websites || []).join("\\n");
+    document.getElementById("checkInterval").value = body.check_interval || 5;
+    document.getElementById("configTheme").value = body.theme || "dark";
+    document.getElementById("configAutoStart").checked = body.auto_start !== false;
+    document.getElementById("configProcessProtection").checked =
+        body.enable_process_protection !== false;
+    document.getElementById("configAutostartTask").checked =
+        body.enable_autostart !== false;
+    document.getElementById("configNotifications").checked =
+        body.show_notifications !== false;
+    document.getElementById("notificationMessage").value =
+        body.notification_message || "";
+}
+
+function readConfigForm() {
+    const interval = Number(document.getElementById("checkInterval").value);
+    if (!Number.isInteger(interval) || interval < 1 || interval > 60) {
+        throw new Error("Интервал проверки должен быть от 1 до 60 секунд");
+    }
+    const parseLines = id => document.getElementById(id).value
+        .split(/[\\n,]+/)
+        .map(value => value.trim())
+        .filter(Boolean);
+    const processes = parseLines("blockedProcesses").map(name =>
+        name.toLowerCase().endsWith(".exe") ? name : `${name}.exe`
+    );
+    const websites = parseLines("blockedWebsites").map(site =>
+        site.toLowerCase()
+            .replace(/^https?:\/\//, "")
+            .replace(/^www\./, "")
+            .split("/")[0]
+    ).filter(Boolean);
+    return {
+        ...configAdditionalFields,
+        agent_name: document.getElementById("agentName").value.trim(),
+        blocked_processes: [...new Set(processes)],
+        blocked_websites: [...new Set(websites)],
+        check_interval: interval,
+        auto_start: document.getElementById("configAutoStart").checked,
+        enable_process_protection: document.getElementById("configProcessProtection").checked,
+        enable_autostart: document.getElementById("configAutostartTask").checked,
+        show_notifications: document.getElementById("configNotifications").checked,
+        notification_message: document.getElementById("notificationMessage").value,
+        theme: document.getElementById("configTheme").value,
+    };
 }
 
 function renderConfigDropdown() {
@@ -1378,6 +1992,11 @@ function renderConfigDropdown() {
 }
 
 function onConfigDropdownChange(val) {
+    if (configEditorDirty && !confirm("Отбросить несохранённые изменения конфига?")) {
+        document.getElementById("configSelect").value = selectedConfigId;
+        return;
+    }
+    configEditorDirty = false;
     if (val) {
         loadConfigIntoEditor(val);
     } else {
@@ -1398,10 +2017,9 @@ async function loadConfigs() {
         if (!selectedConfigId && cachedConfigs.length) {
             await loadConfigIntoEditor(cachedConfigs[0].id);
         }
-        if (!cachedConfigs.length && !document.getElementById("configBody").value.trim()) {
+        if (!cachedConfigs.length && !document.getElementById("configName").value.trim()) {
             document.getElementById("configName").value = "";
-            document.getElementById("configBody").value = defaultConfigBody();
-            validateJsonLive();
+            fillConfigForm(JSON.parse(defaultConfigBody()));
         }
     } catch (e) {
         toast("Ошибка связи с сервером");
@@ -1418,19 +2036,19 @@ async function loadConfigIntoEditor(configId) {
     selectedConfigId = cfg.id;
     document.getElementById("configName").value = cfg.name || "";
     const body = cfg.body || {};
-    document.getElementById("agentName").value = body.agent_name || "";
-    document.getElementById("configBody").value = JSON.stringify(body, null, 2);
-    validateJsonLive();
+    fillConfigForm(body);
     configEditorDirty = false;
     renderConfigDropdown();
 }
 
 function newConfig() {
+    if (configEditorDirty && !confirm("Отбросить несохранённые изменения конфига?")) {
+        return;
+    }
     selectedConfigId = "";
     document.getElementById("configName").value = "";
-    document.getElementById("agentName").value = "";
-    document.getElementById("configBody").value = defaultConfigBody();
-    validateJsonLive();
+    document.getElementById("configName").value = "";
+    fillConfigForm(JSON.parse(defaultConfigBody()));
     configEditorDirty = false;
     renderConfigDropdown();
 }
@@ -1438,12 +2056,11 @@ function newConfig() {
 async function saveConfig() {
     let body;
     try {
-        body = JSON.parse(document.getElementById("configBody").value || "{}");
+        body = readConfigForm();
     } catch (e) {
-        toast("JSON с ошибкой: " + e.message);
+        toast(e.message);
         return;
     }
-    body.agent_name = document.getElementById("agentName").value.trim();
     const payload = {
         name: document.getElementById("configName").value.trim() || "Без названия",
         body
@@ -1476,11 +2093,20 @@ async function deleteConfig() {
     if (!confirm("Удалить выбранный конфиг?")) {
         return;
     }
-    await fetch(`/api/configs/${selectedConfigId}`, {method: "DELETE"});
-    selectedConfigId = "";
-    newConfig();
-    toast("Конфиг удалён");
-    await loadConfigs();
+    try {
+        const response = await fetch(`/api/configs/${encodeURIComponent(selectedConfigId)}`, {
+            method: "POST"
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Не удалось удалить конфиг");
+        selectedConfigId = "";
+        configEditorDirty = false;
+        newConfig();
+        toast("Конфиг удалён");
+        await loadConfigs();
+    } catch (e) {
+        toast(e.message);
+    }
 }
 
 async function importConfigFile(event) {
@@ -1495,16 +2121,21 @@ async function importConfigFile(event) {
         toast("Файл не является валидным JSON");
         return;
     }
-    if (data && typeof data === "object" && !Array.isArray(data) && data.body && data.name) {
-        document.getElementById("configName").value = data.name;
-        document.getElementById("configBody").value = JSON.stringify(data.body, null, 2);
-    } else {
-        document.getElementById("configName").value = file.name.replace(/\.json$/i, "") || "Импортированный конфиг";
-        document.getElementById("configBody").value = JSON.stringify(data, null, 2);
+    try {
+        if (data && typeof data === "object" && !Array.isArray(data) && data.body && data.name) {
+            document.getElementById("configName").value = data.name;
+            fillConfigForm(data.body);
+        } else {
+            document.getElementById("configName").value = file.name.replace(/\.json$/i, "") || "Импортированный конфиг";
+            fillConfigForm(data);
+        }
+    } catch (e) {
+        toast(e.message);
+        event.target.value = "";
+        return;
     }
     selectedConfigId = "";
     configEditorDirty = true;
-    validateJsonLive();
     renderConfigDropdown();
     toast("JSON загружен в редактор");
     event.target.value = "";
@@ -1515,18 +2146,35 @@ async function applyConfigToAllAgents() {
         toast("Сначала выберите и сохраните конфиг");
         return;
     }
-    const r = await fetch("/api/agents");
-    const data = await r.json();
-    const agents = data.agents || [];
-    for (const a of agents) {
-        await fetch(`/api/agents/${a.agent_id}/command`, {
-            method: "POST",
-            headers: {"Content-Type":"application/json"},
-            body: JSON.stringify({command:"apply_config", config_id:selectedConfigId})
-        });
+    try {
+        const response = await fetch("/api/agents");
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        const agents = data.agents || [];
+        for (const agent of agents) {
+            const commandResponse = await fetch(
+                `/api/agents/${encodeURIComponent(agent.agent_id)}/command`,
+                {
+                    method: "POST",
+                    headers: {"Content-Type":"application/json"},
+                    body: JSON.stringify({
+                        command: "apply_config",
+                        config_id: selectedConfigId
+                    })
+                }
+            );
+            if (!commandResponse.ok) {
+                throw new Error(
+                    `Не удалось отправить конфиг на ${agent.agent_name || agent.agent_id}`
+                );
+            }
+        }
+        await loadCommandStatuses();
+        toast("Конфиг отправлен на все ПК");
+        setTimeout(loadAgents, 1500);
+    } catch (e) {
+        toast(e.message || "Не удалось назначить конфиг");
     }
-    toast("Конфиг отправлен на все ПК");
-    setTimeout(loadAgents, 1500);
 }
 
 function downloadJson(filename, payload) {
@@ -1586,13 +2234,29 @@ async function loadAgents() {
     const tb = document.querySelector("#agentsTable tbody");
     const onlyOnline = document.getElementById("onlyOnlineCheck") ? document.getElementById("onlyOnlineCheck").checked : false;
     const agents = data.agents || [];
+    cachedAgents = agents;
+    cachedGroups = data.groups || [];
+    renderGroupFilter();
+    renderLockscreenAgentSelector();
+    const selectedGroup = document.getElementById("groupFilter").value;
+    const searchTerm = document.getElementById("agentSearch").value.trim().toLocaleLowerCase();
     const now = Date.now() / 1000;
+    const onlineAgents = agents.filter(a => a.last_seen && now - a.last_seen < 90);
+    document.getElementById("summaryTotal").textContent = agents.length;
+    document.getElementById("summaryOnline").textContent = onlineAgents.length;
+    document.getElementById("summaryProtected").textContent =
+      agents.filter(a => a.is_monitoring).length;
+    document.getElementById("summaryGroups").textContent = cachedGroups.length;
     const renderKey = JSON.stringify([
       agents,
       data.configs || [],
+      cachedGroups,
       onlyOnline,
+      selectedGroup,
+      searchTerm,
       agents.map(a => Boolean(a.last_seen && now - a.last_seen < 90)),
     ]);
+    document.getElementById("agentLoadError").hidden = true;
     if (renderKey === lastAgentsRenderKey) return;
     lastAgentsRenderKey = renderKey;
     tb.innerHTML = "";
@@ -1611,14 +2275,30 @@ async function loadAgents() {
       if (onlyOnline && !isOnline) {
         continue;
       }
+      if (
+        selectedGroup
+        && (selectedGroup === "__none__" ? a.group_id : a.group_id !== selectedGroup)
+      ) {
+        continue;
+      }
+      const searchable = [
+        a.agent_name, a.hostname, a.agent_id, a.ip,
+        a.active_process && a.active_process.process_name,
+        a.active_browser_tab && a.active_browser_tab.title,
+      ].join(" ").toLocaleLowerCase();
+      if (searchTerm && !searchable.includes(searchTerm)) continue;
       renderedCount++;
 
       const tr = document.createElement("tr");
+      tr.dataset.agentId = a.agent_id;
       tr.className = isOnline ? "online" : "offline";
       const lastSeen = a.last_seen ? new Date(a.last_seen * 1000).toLocaleTimeString() : "Нет данных";
       
       const cfgOpts = (data.configs || [])
         .map(c => `<option value="${escapeAttr(c.id)}" ${c.id===a.config_id?"selected":""}>${escapeAttr(c.name || "Без названия")}</option>`)
+        .join("");
+      const groupOpts = cachedGroups
+        .map(group => `<option value="${escapeAttr(group.id)}" ${group.id === a.group_id ? "selected" : ""}>${escapeAttr(group.name)}</option>`)
         .join("");
         
       tr.innerHTML = `
@@ -1639,6 +2319,10 @@ async function loadAgents() {
               <option value="">По умолчанию</option>${cfgOpts}
             </select>
           </div>
+          <label class="group-assignment-label">Группа</label>
+          <select class="agent-group-select">
+            <option value="">Без группы</option>${groupOpts}
+          </select>
         </td>
         <td data-label="Сейчас в фокусе">
           ${a.active_process && a.active_process.process_name
@@ -1673,6 +2357,23 @@ async function loadAgents() {
           </div>
         </td>`;
       tb.appendChild(tr);
+      for (const button of tr.querySelectorAll("[data-command]")) {
+        button.addEventListener("click", () => {
+          if (
+            button.dataset.command === "shutdown_pc"
+            && !confirm(`Выключить компьютер «${a.agent_name || a.agent_id}»?`)
+          ) return;
+          cmd(a.agent_id, button.dataset.command);
+        });
+      }
+      const renameButton = tr.querySelector("[data-rename-agent]");
+      if (renameButton) {
+        renameButton.addEventListener("click", () => renameAgent(a.agent_id));
+      }
+      const configSelect = tr.querySelector(".agent-config-select");
+      if (configSelect) {
+        configSelect.addEventListener("change", () => assignConfig(a.agent_id, configSelect.value));
+      }
       for (const button of tr.querySelectorAll("[data-block-process]")) {
         button.addEventListener("click", () => {
           blockProcess(a.agent_id, button.dataset.blockProcess);
@@ -1695,12 +2396,434 @@ async function loadAgents() {
     document.getElementById("onlineCount").textContent = sortedAgents.filter(
       a => a.last_seen && now - a.last_seen < 90
     ).length;
+    const emptyState = document.getElementById("agentsEmpty");
+    emptyState.hidden = renderedCount > 0;
+    emptyState.textContent = searchTerm
+      ? "По вашему запросу компьютеры не найдены."
+      : "Нет компьютеров, подходящих под выбранные фильтры.";
+    for (const row of tb.querySelectorAll("tr")) {
+      const groupSelect = row.querySelector(".agent-group-select");
+      if (groupSelect) {
+        groupSelect.addEventListener("change", () => {
+          groupSelect.blur();
+          assignAgentGroup(row.dataset.agentId, groupSelect.value);
+        });
+      }
+    }
   } catch (e) {
     console.error(e);
+    const error = document.getElementById("agentLoadError");
+    error.textContent = "Не удалось обновить список компьютеров. Проверьте соединение и попробуйте обновить страницу.";
+    error.hidden = false;
   } finally {
     agentsRequestInFlight = false;
   }
 }
+
+  function renderGroupFilter() {
+    const select = document.getElementById("groupFilter");
+    const selected = select.value;
+    const ungroupedCount = cachedAgents.filter(agent => !agent.group_id).length;
+    select.innerHTML = `<option value="">Все группы (${cachedAgents.length})</option><option value="__none__">Без группы (${ungroupedCount})</option>`;
+    for (const group of cachedGroups) {
+      const option = document.createElement("option");
+      option.value = group.id;
+      const count = cachedAgents.filter(agent => agent.group_id === group.id).length;
+      option.textContent = `${group.name} (${count})`;
+      select.appendChild(option);
+    }
+    select.value = [...select.options].some(option => option.value === selected)
+      ? selected
+      : "";
+  }
+
+  function renderLockscreenAgentSelector() {
+    const select = document.getElementById("lockscreenAgentSelect");
+    const previousId = selectedLockscreenAgentId;
+    select.innerHTML = "";
+    if (!cachedAgents.length) {
+      select.add(new Option("Нет компьютеров", ""));
+      select.disabled = true;
+      selectedLockscreenAgentId = "";
+      if (previousId) loadLockscreenSettings("");
+      return;
+    }
+
+    select.disabled = false;
+    for (const agent of cachedAgents) {
+      const option = new Option(
+        `${agent.agent_name || agent.hostname || "Без имени"} (${agent.ip || agent.agent_id})`,
+        agent.agent_id
+      );
+      select.add(option);
+    }
+    selectedLockscreenAgentId = cachedAgents.some(
+      agent => agent.agent_id === previousId
+    ) ? previousId : cachedAgents[0].agent_id;
+    select.value = selectedLockscreenAgentId;
+    if (selectedLockscreenAgentId !== previousId) {
+      loadLockscreenSettings(selectedLockscreenAgentId);
+    }
+  }
+
+  async function onLockscreenAgentChange(agentId) {
+    if (
+      lockscreenEditorDirty
+      && !confirm("Отбросить несохранённые настройки экрана блокировки?")
+    ) {
+      document.getElementById("lockscreenAgentSelect").value =
+        selectedLockscreenAgentId;
+      return;
+    }
+    selectedLockscreenAgentId = agentId;
+    await loadLockscreenSettings(agentId);
+  }
+
+  async function loadLockscreenSettings(agentId) {
+    const textInput = document.getElementById("lockscreenText");
+    const imageInput = document.getElementById("lockscreenImageUrl");
+    const status = document.getElementById("lockscreenSettingsStatus");
+    if (!agentId) {
+      textInput.value = "";
+      imageInput.value = "";
+      document.getElementById("lockscreenTheme").value = "";
+      updateLockscreenPreview();
+      status.textContent = "Сначала подключите компьютер.";
+      lockscreenEditorDirty = false;
+      return;
+    }
+
+    status.textContent = "Загрузка сохранённых настроек…";
+    try {
+      const response = await fetch(
+        `/api/agents/${encodeURIComponent(agentId)}/lockscreen`
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      if (agentId !== selectedLockscreenAgentId) return;
+      textInput.value = data.text || LOCKSCREEN_THEMES.focus;
+      imageInput.value = data.image_url || "";
+      const matchingTheme = Object.entries(LOCKSCREEN_THEMES).find(
+        ([, text]) => text === textInput.value
+      );
+      document.getElementById("lockscreenTheme").value =
+        matchingTheme ? matchingTheme[0] : "";
+      lockscreenEditorDirty = false;
+      status.textContent = "Настройки загружены.";
+      updateLockscreenPreview();
+    } catch (e) {
+      status.textContent = "Не удалось загрузить настройки.";
+      toast(e.message || "Не удалось загрузить настройки экрана блокировки");
+    }
+  }
+
+  function onLockscreenTextInput() {
+    lockscreenEditorDirty = true;
+    const text = document.getElementById("lockscreenText").value;
+    const matchingTheme = Object.entries(LOCKSCREEN_THEMES).find(
+      ([, themeText]) => themeText === text
+    );
+    document.getElementById("lockscreenTheme").value =
+      matchingTheme ? matchingTheme[0] : "";
+    updateLockscreenPreview();
+  }
+
+  function onLockscreenImageUrlInput() {
+    lockscreenEditorDirty = true;
+  }
+
+  function applyLockscreenTheme(theme) {
+    if (theme && LOCKSCREEN_THEMES[theme]) {
+      document.getElementById("lockscreenText").value =
+        LOCKSCREEN_THEMES[theme];
+    }
+    lockscreenEditorDirty = true;
+    updateLockscreenPreview();
+  }
+
+  function updateLockscreenPreview() {
+    document.getElementById("lockscreenPreviewText").textContent =
+      document.getElementById("lockscreenText").value;
+  }
+
+  async function saveLockscreenSettings() {
+    const agentId = selectedLockscreenAgentId;
+    if (!agentId) {
+      toast("Сначала выберите компьютер");
+      return;
+    }
+    const text = document.getElementById("lockscreenText").value.trim();
+    const imageUrl = document.getElementById("lockscreenImageUrl").value.trim();
+    if (!text || text.length > 500) {
+      toast("Введите текст длиной от 1 до 500 символов");
+      return;
+    }
+    if (imageUrl) {
+      try {
+        const parsedUrl = new URL(imageUrl);
+        if (
+          parsedUrl.protocol !== "https:"
+          || parsedUrl.username
+          || parsedUrl.password
+          || (parsedUrl.port && parsedUrl.port !== "443")
+          || parsedUrl.hash
+        ) {
+          throw new Error("Укажите HTTPS-ссылку на картинку без логина и пароля");
+        }
+      } catch (e) {
+        toast(e.message || "Некорректная ссылка на картинку");
+        return;
+      }
+    }
+
+    try {
+      const response = await fetch(
+        `/api/agents/${encodeURIComponent(agentId)}/lockscreen`,
+        {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({text, image_url:imageUrl})
+        }
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      lockscreenEditorDirty = false;
+      document.getElementById("lockscreenSettingsStatus").textContent =
+        "Сохранено на сервере; команда отправлена выбранному ПК.";
+      toast("Настройки экрана сохранены и отправлены на ПК");
+      await loadCommandStatuses();
+    } catch (e) {
+      toast(e.message || "Не удалось сохранить настройки экрана блокировки");
+    }
+  }
+
+  async function createGroup() {
+    const input = document.getElementById("newGroupName");
+    const name = input.value.trim();
+    if (!name) {
+      toast("Введите название группы");
+      return;
+    }
+    try {
+      const response = await fetch("/api/groups", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({name})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Не удалось создать группу");
+      input.value = "";
+      await loadAgents();
+      document.getElementById("groupFilter").value = data.id;
+      await loadAgents();
+      toast("Группа создана");
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function deleteSelectedGroup() {
+    const groupId = document.getElementById("groupFilter").value;
+    const group = cachedGroups.find(item => item.id === groupId);
+    if (!group) {
+      toast("Выберите группу для удаления");
+      return;
+    }
+    if (!confirm(`Удалить группу «${group.name}»? Компьютеры останутся без группы.`)) return;
+    try {
+      const response = await fetch(`/api/groups/${encodeURIComponent(groupId)}`, {method: "POST"});
+      if (!response.ok) throw new Error("Не удалось удалить группу");
+      document.getElementById("groupFilter").value = "";
+      await loadAgents();
+      toast("Группа удалена");
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function assignAgentGroup(agentId, groupId) {
+    try {
+      const response = await fetch(`/api/agents/${encodeURIComponent(agentId)}/group`, {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({group_id:groupId})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Не удалось изменить группу");
+      lastAgentsRenderKey = "";
+      await loadAgents();
+      toast("Группа компьютера обновлена");
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  const COMMAND_LABELS = {
+    start_protection: "Запустить защиту",
+    stop_protection: "Остановить защиту",
+    lockscreen_on: "Заблокировать экран",
+    lockscreen_off: "Разблокировать экран",
+    shutdown_pc: "Выключить компьютер",
+    apply_config: "Применить конфигурацию",
+    block_process: "Добавить процесс в запрет",
+    close_browser_tab: "Закрыть вкладку",
+    set_lockscreen_content: "Обновить экран блокировки",
+    rename_agent: "Переименовать компьютер",
+  };
+
+  const COMMAND_STATUS_LABELS = {
+    queued: "В очереди",
+    received: "Получена",
+    completed: "Выполнена",
+    failed: "Ошибка",
+  };
+
+  async function loadCommandStatuses() {
+    if (commandStatusRequestInFlight) return;
+    commandStatusRequestInFlight = true;
+    try {
+      const response = await fetch("/api/commands");
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      const commands = data.commands || [];
+      document.getElementById("commandStatuses").innerHTML = commands.length
+        ? `<div class="responsive-data-table">
+            ${commands.map(item => `<article class="data-row">
+              <strong>${escapeAttr(item.agent_name)}</strong>
+              <span>${escapeAttr(COMMAND_LABELS[item.command] || item.command)}</span>
+              <span class="command-status status-${escapeAttr(item.status)}">${escapeAttr(COMMAND_STATUS_LABELS[item.status] || item.status)}</span>
+              <time>${escapeAttr(new Date(item.updated_at * 1000).toLocaleString())}</time>
+              ${item.result ? `<small>${escapeAttr(item.result)}</small>` : ""}
+            </article>`).join("")}
+          </div>`
+        : '<div class="empty-state">Команд пока нет.</div>';
+    } catch (e) {
+      console.error(e);
+      document.getElementById("commandStatuses").textContent =
+        "Не удалось загрузить статусы команд.";
+    } finally {
+      commandStatusRequestInFlight = false;
+    }
+  }
+
+  async function loadEvents() {
+    if (eventsRequestInFlight) return;
+    eventsRequestInFlight = true;
+    const hours = Number(document.getElementById("eventPeriod").value);
+    try {
+      const response = await fetch(`/api/events?hours=${hours}&limit=100`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      document.getElementById("eventRetention").value = String(data.retention_days);
+      document.getElementById("eventSummary").textContent =
+        `${data.total} ${russianCountForm(data.total, ["событие", "события", "событий"])} · `
+        + `${data.counts.error} ${russianCountForm(data.counts.error, ["ошибка", "ошибки", "ошибок"])} · `
+        + `${data.counts.warning} ${russianCountForm(data.counts.warning, ["предупреждение", "предупреждения", "предупреждений"])}`;
+      const events = data.events || [];
+      document.getElementById("eventList").innerHTML = events.length
+        ? `<div class="responsive-data-table">
+            ${events.map(event => `<article class="data-row event-${escapeAttr(event.severity)}">
+              <span class="event-severity">${escapeAttr(event.severity.toUpperCase())}</span>
+              <strong>${escapeAttr(event.agent_name || event.agent_id || "Система")}</strong>
+              <span>${escapeAttr(event.message)}</span>
+              <time>${escapeAttr(new Date(event.created_at * 1000).toLocaleString())}</time>
+            </article>`).join("")}
+          </div>`
+        : '<div class="empty-state">За выбранный период событий нет.</div>';
+    } catch (e) {
+      console.error(e);
+      document.getElementById("eventList").textContent =
+        "Не удалось загрузить события.";
+    } finally {
+      eventsRequestInFlight = false;
+    }
+  }
+
+  async function saveEventRetention(days) {
+    try {
+      const response = await fetch("/api/events/retention", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({days:Number(days)})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Не удалось изменить срок хранения");
+      toast(`События хранятся ${data.retention_days} дней`);
+      await loadEvents();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function runGroupCommand(command) {
+    const groupId = document.getElementById("groupFilter").value;
+    if (!groupId || groupId === "__none__") {
+      toast("Сначала выберите группу");
+      return;
+    }
+    try {
+      const agentsResponse = await fetch("/api/agents");
+      if (!agentsResponse.ok) throw new Error(`HTTP ${agentsResponse.status}`);
+      const agents = (await agentsResponse.json()).agents || [];
+      const members = agents.filter(agent => agent.group_id === groupId);
+      if (!members.length) {
+        toast("В группе нет компьютеров");
+        return;
+      }
+      if (
+        command === "stop_protection"
+        && !confirm(`Остановить защиту на ${members.length} компьютерах группы?`)
+      ) return;
+      for (const agent of members) {
+        const response = await fetch(`/api/agents/${encodeURIComponent(agent.agent_id)}/command`, {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({command})
+        });
+        if (!response.ok) throw new Error(`Не удалось отправить команду на ${agent.agent_name || agent.agent_id}`);
+      }
+      toast(`Команда отправлена на ${members.length} ПК`);
+      loadCommandStatuses();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function applyConfigToGroup() {
+    const groupId = document.getElementById("groupFilter").value;
+    if (!groupId || groupId === "__none__") {
+      toast("Сначала выберите группу");
+      return;
+    }
+    if (!selectedConfigId) {
+      toast("Сначала выберите и сохраните конфиг");
+      return;
+    }
+    try {
+      const agentsResponse = await fetch("/api/agents");
+      if (!agentsResponse.ok) throw new Error(`HTTP ${agentsResponse.status}`);
+      const agents = (await agentsResponse.json()).agents || [];
+      const members = agents.filter(agent => agent.group_id === groupId);
+      if (!members.length) {
+        toast("В группе нет компьютеров");
+        return;
+      }
+      for (const agent of members) {
+        const response = await fetch(`/api/agents/${encodeURIComponent(agent.agent_id)}/command`, {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({command:"apply_config", config_id:selectedConfigId})
+        });
+        if (!response.ok) {
+          throw new Error(`Не удалось назначить конфиг на ${agent.agent_name || agent.agent_id}`);
+        }
+      }
+      toast(`Конфиг назначен ${members.length} ПК`);
+      loadCommandStatuses();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
 
 async function blockProcess(agentId, processName) {
   try {
@@ -1743,29 +2866,54 @@ async function cleanupOfflineAgents() {
   if (!confirm("Удалить компьютеры, которые не отвечали более 90 секунд?")) {
     return;
   }
-  const r = await fetch("/api/agents/cleanup-offline", {method: "POST"});
-  const data = await r.json();
+  try {
+  const response = await fetch("/api/agents/cleanup-offline", {method: "POST"});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
   toast(`Удалено offline: ${data.removed || 0}`);
   await loadAgents();
+  } catch (e) {
+  toast(e.message || "Не удалось очистить список offline-компьютеров");
+  }
 }
 
 async function cmd(agentId, command) {
-  await fetch(`/api/agents/${agentId}/command`, {
+  try {
+  const response = await fetch(
+    `/api/agents/${encodeURIComponent(agentId)}/command`,
+    {
     method: "POST",
     headers: {"Content-Type":"application/json"},
     body: JSON.stringify({command})
-  });
+    }
+  );
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
   toast("Команда отправлена: " + command);
+  await loadCommandStatuses();
   setTimeout(loadAgents, 1500);
+  } catch (e) {
+  toast(e.message || "Не удалось отправить команду");
+  }
 }
 
 async function assignConfig(agentId, configId) {
-  await fetch(`/api/agents/${agentId}/command`, {
+  try {
+  const response = await fetch(
+    `/api/agents/${encodeURIComponent(agentId)}/command`,
+    {
     method: "POST",
     headers: {"Content-Type":"application/json"},
     body: JSON.stringify({command:"apply_config", config_id:configId})
-  });
-  toast("Конфиг назначен");
+    }
+  );
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  toast("Команда назначения конфига отправлена");
+  await loadCommandStatuses();
+  } catch (e) {
+  toast(e.message || "Не удалось назначить конфиг");
+  }
 }
 
 async function renameAgent(agentId) {
@@ -1775,15 +2923,24 @@ async function renameAgent(agentId) {
         toast("Введите имя компьютера");
         return;
     }
-    await fetch(`/api/agents/${agentId}/command`, {
-        method: "POST",
-        headers: {"Content-Type":"application/json"},
-        body: JSON.stringify({command:"rename_agent", agent_name:agentName})
-    });
-    toast("Имя компьютера обновлено");
-    
-    if (input) input.blur(); // Снимаем фокус с поля, разрешая продолжить автообновление
-    setTimeout(loadAgents, 1500);
+    try {
+        const response = await fetch(
+            `/api/agents/${encodeURIComponent(agentId)}/command`,
+            {
+                method: "POST",
+                headers: {"Content-Type":"application/json"},
+                body: JSON.stringify({command:"rename_agent", agent_name:agentName})
+            }
+        );
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+        toast("Команда переименования отправлена");
+        if (input) input.blur();
+        await loadCommandStatuses();
+        setTimeout(loadAgents, 1500);
+    } catch (e) {
+        toast(e.message || "Не удалось переименовать компьютер");
+    }
 }
 
 function toast(msg) {
@@ -1798,11 +2955,39 @@ initOnlineFilter();
 newConfig();
 loadConfigs();
 loadAgents();
-document.getElementById("configName").addEventListener("input", markConfigEditorDirty);
-document.getElementById("agentName").addEventListener("input", markConfigEditorDirty);
-document.getElementById("configBody").addEventListener("input", markConfigEditorDirty);
+for (const control of document.querySelectorAll(
+  "#configPanel .editor-grid input:not([type=file]), #configPanel .editor-grid textarea, #configPanel .editor-grid select"
+)) {
+  control.addEventListener("input", markConfigEditorDirty);
+  control.addEventListener("change", markConfigEditorDirty);
+}
+loadCommandStatuses();
+loadEvents();
+document.addEventListener("keydown", event => {
+  const target = event.target;
+  const typing = target instanceof HTMLElement
+    && (target.matches("input, textarea, select") || target.isContentEditable);
+  if (event.key === "/" && !typing) {
+    event.preventDefault();
+    document.getElementById("agentSearch").focus();
+  } else if (
+    event.key === "Escape"
+    && target === document.getElementById("agentSearch")
+    && target.value
+  ) {
+    clearAgentSearch();
+  }
+});
+window.addEventListener("beforeunload", event => {
+  if (configEditorDirty) {
+    event.preventDefault();
+    event.returnValue = "";
+  }
+});
 setInterval(loadConfigs, 15000);
 setInterval(loadAgents, 5000);
+setInterval(loadCommandStatuses, 5000);
+setInterval(loadEvents, 15000);
 </script>
 </body>
 </html>'''

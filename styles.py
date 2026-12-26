@@ -278,6 +278,53 @@ QMenu::item:selected {
     background-color: #89b4fa;
     color: #1e1e2e;
 }
+
+QTabBar::tab {
+    padding: 11px 18px;
+    min-height: 22px;
+}
+
+QPushButton {
+    min-height: 18px;
+    padding: 9px 15px;
+}
+
+QLineEdit, QSpinBox, QComboBox, QTextEdit {
+    selection-background-color: #89b4fa;
+    selection-color: #1e1e2e;
+}
+
+QComboBox {
+    background-color: #181825;
+    border: 1px solid #45475a;
+    border-radius: 6px;
+    padding: 8px 10px;
+}
+
+QComboBox:focus, QTextEdit:focus {
+    border: 1px solid #89b4fa;
+}
+
+QListWidget {
+    alternate-background-color: #202032;
+}
+
+QLabel#helperLabel {
+    color: #a6adc8;
+    font-size: 9pt;
+}
+
+QStatusBar {
+    border-top: 1px solid #313244;
+    color: #a6adc8;
+}
+
+QToolTip {
+    background-color: #181825;
+    color: #cdd6f4;
+    border: 1px solid #45475a;
+    padding: 5px 8px;
+}
 """
 
 # Светлая тема
@@ -559,5 +606,52 @@ QMenu::item {
 QMenu::item:selected {
     background-color: #1e66f5;
     color: #eff1f5;
+}
+
+QTabBar::tab {
+    padding: 11px 18px;
+    min-height: 22px;
+}
+
+QPushButton {
+    min-height: 18px;
+    padding: 9px 15px;
+}
+
+QLineEdit, QSpinBox, QComboBox, QTextEdit {
+    selection-background-color: #1e66f5;
+    selection-color: #eff1f5;
+}
+
+QComboBox {
+    background-color: #e6e9ef;
+    border: 1px solid #bcc0cc;
+    border-radius: 6px;
+    padding: 8px 10px;
+}
+
+QComboBox:focus, QTextEdit:focus {
+    border: 1px solid #1e66f5;
+}
+
+QListWidget {
+    alternate-background-color: #dce0e8;
+}
+
+QLabel#helperLabel {
+    color: #6c6f85;
+    font-size: 9pt;
+}
+
+QStatusBar {
+    border-top: 1px solid #dce0e8;
+    color: #6c6f85;
+}
+
+QToolTip {
+    background-color: #e6e9ef;
+    color: #4c4f69;
+    border: 1px solid #bcc0cc;
+    padding: 5px 8px;
 }
 """

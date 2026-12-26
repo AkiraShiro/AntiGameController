@@ -681,7 +681,14 @@ class NetworkAgent:
                 self._command_cursor = max(float(self._command_cursor or 0.0), float(new_since or 0.0))
             except Exception:
                 self._command_cursor = float(new_since or 0.0)
-            return [{"command": c["command"], **c["payload"]} for c in cmds]
+            return [
+                {
+                    "command_id": c["command_id"],
+                    "command": c["command"],
+                    **c["payload"],
+                }
+                for c in cmds
+            ]
         except Exception as e:
             logger.debug(f"local fetch commands: {e}")
             return []
@@ -753,11 +760,46 @@ class NetworkAgent:
         try:
             standardized_cmd = {
                 "command": cmd.get("command"),
+                "command_id": cmd.get("command_id"),
                 "payload": {k: v for k, v in cmd.items() if k != "command"}
             }
             self.main.on_server_command(standardized_cmd)
         except Exception:
             logger.exception("on_server_command")
+            self.report_command_result(
+                cmd.get("command_id"), "failed", "Не удалось передать команду приложению"
+            )
+
+    def report_command_result(self, command_id, status, result=""):
+        if not isinstance(command_id, int) or command_id <= 0:
+            return
+
+        def send_result():
+            body = {
+                "command_id": command_id,
+                "status": status,
+                "result": str(result or "")[:1000],
+            }
+            try:
+                if self.role == "host" and self._db_path:
+                    store = getattr(self, "_local_store", None)
+                    if store is None:
+                        from network_server import Store
+                        store = Store(self._db_path)
+                        self._local_store = store
+                    store.set_command_status(
+                        self.agent_id, command_id, status, body["result"]
+                    )
+                elif self.host_url:
+                    self._http_json(
+                        "POST",
+                        f"{self.host_url}api/agents/{self.agent_id}/command-results",
+                        body,
+                    )
+            except Exception:
+                logger.exception("Не удалось сохранить результат команды %s", command_id)
+
+        threading.Thread(target=send_result, daemon=True).start()
 
     def apply_agent_name(self, new_name: str):
         name = (new_name or "").strip()
